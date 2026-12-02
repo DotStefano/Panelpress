@@ -37,6 +37,7 @@ const LAYOUTS = {
   'top': { c: 2, r: 2, a: [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]] },
   'left': { c: 2, r: 2, a: [[0, 0, 2, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
   'bot': { c: 2, r: 2, a: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 1, 2]] },
+  'grid': { grid: true, get c() { return Math.max(1, Math.min(st.gcols, st.gridN)); }, get r() { return Math.ceil(st.gridN / Math.max(1, Math.min(st.gcols, st.gridN))); }, get a() { const c2 = this.c; return Array.from({ length: st.gridN }, (_, i) => [Math.floor(i / c2), i % c2, 1, 1]); } }, // equal panels, any count
   'free': { c: 1, r: 1, free: true, get a() { return st.free.map(() => [0, 0, 1, 1]); } } // panels placed by hand
 };
 const isFree = () => st.layout === 'free';
@@ -65,7 +66,7 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', fname: '', lib: [], pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', fname: '', lib: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
@@ -461,6 +462,7 @@ const ICON = {
 };
 const GRIDBACK = '<svg class="ico" viewBox="0 0 32 20" aria-hidden="true"><path d="M3 5h12M3 10h12M3 15h12M6 2v16M11 2v16" stroke-width="1" opacity=".55"/><rect x="9" y="4" width="20" height="13" rx="1.5" fill="currentColor" fill-opacity=".9" stroke="none"/></svg><span>Grid behind</span>';
 const GRIDFRONT = '<svg class="ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="9" y="4" width="20" height="13" rx="1.5" fill="currentColor" fill-opacity=".35" stroke="none"/><path d="M3 5h26M3 10h26M3 15h26M6 2v16M12 2v16M18 2v16M24 2v16" stroke-width="1"/></svg><span>Grid in front</span>';
+const GRIDICON = '<svg viewBox="-1 -1 42 28">' + [0, 1, 2].map(c2 => [0, 1].map(r2 => `<rect x="${c2 * 14}" y="${r2 * 13.5}" width="12" height="11.5" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/>`).join('')).join('') + '<text x="20" y="16.5" font-size="9" text-anchor="middle" fill="currentColor" font-family="sans-serif" font-weight="700">=</text></svg>';
 const FREEICON = '<svg viewBox="-1 -1 42 28"><rect x="1" y="2" width="17" height="11" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><rect x="21" y="6" width="17" height="18" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><rect x="4" y="16" width="12" height="8" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><path d="M19.5 0v26" stroke="#d6336c" stroke-dasharray="2 1.5"/></svg>';
 const layIcon = L => { const g = 2, cw = (40 - g * (L.c - 1)) / L.c, ch = (26 - g * (L.r - 1)) / L.r; return `<svg viewBox="-1 -1 42 28">${L.a.map(([r, c, rs, cs]) => `<rect x="${c * (cw + g)}" y="${r * (ch + g)}" width="${cs * cw + (cs - 1) * g}" height="${rs * ch + (rs - 1) * g}" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/>`).join('')}</svg>`; };
 function applyTabs() {
@@ -493,8 +495,11 @@ function renderControls() {
   const kb = d => Math.round((Math.round(st.w / 25.4 * d) * Math.round(st.h / 25.4 * d) * 3 + 180) / 1024).toLocaleString('en');
   $('dpi').innerHTML = [[300, 'photos'], [600, 'combination'], [1200, 'line art']].map(([d, use]) => `<option value="${d}"${d === st.dpi ? ' selected' : ''}>${d} dpi · ${use} (TIFF ${kb(d)} KB)</option>`).join('');
   sizeCheck();
-  $('lays').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => id === 'free' ? `<button data-lay="free" aria-pressed="${isFree()}" aria-label="Free layout" title="Free layout: place panels by hand">${FREEICON}</button>` : `<button data-lay="${id}" aria-pressed="${id === st.layout}" aria-label="Layout with ${L.a.length} panels">${layIcon(L)}</button>`).join('');
+  $('lays').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => id === 'grid' ? `<button data-lay="grid" aria-pressed="${st.layout === 'grid'}" aria-label="Grid of equal panels" title="Grid of equal panels: any number, same size (e.g. microscopy conditions)">${GRIDICON}</button>` : id === 'free' ? `<button data-lay="free" aria-pressed="${isFree()}" aria-label="Free layout" title="Free layout: place panels by hand">${FREEICON}</button>` : `<button data-lay="${id}" aria-pressed="${id === st.layout}" aria-label="Layout with ${L.a.length} panels">${layIcon(L)}</button>`).join('');
   $('freehint').style.display = isFree() ? '' : 'none';
+  $('gridopts').style.display = st.layout === 'grid' ? '' : 'none'; $('gridn').value = st.gridN; $('gcols').value = st.gcols;
+  segBtns('gaspect', [['auto', 'Like the images'], ['1', '1:1'], ['1.333', '4:3'], ['0.75', '3:4'], ['1.778', '16:9']], st.gaspect, 'gaspect');
+  segBtns('gfit', [['contain', 'Whole image'], ['cover', 'Crop to fill']], st.fit, 'fit');
   $('tgrid').setAttribute('aria-pressed', String(!!st.grid)); $('trulers').setAttribute('aria-pressed', String(!!st.rulers)); $('rw').classList.toggle('on', !!st.rulers);
   segBtns('snap', [[true, 'Snap to grid'], [false, 'No snap']], st.snap, 'snap');
   segBtns('guides', [[true, 'Smart guides'], [false, 'No guides']], st.guides, 'guides');
@@ -602,7 +607,7 @@ function alignBar() {
   const n = new Set([selected, ...multi]).size;
   const I = (d, t) => `<svg class="ico" viewBox="0 0 32 20" aria-hidden="true">${d}</svg>`;
   const B = (v, t, d) => `<button class="btn ab" data-al="${v}" title="${t}" aria-label="${t}">${I(d)}</button>`;
-  return `<span class="abar">${B('l', n > 1 ? 'Align left edges' : 'Align to the left margin', '<path d="M5 2v16" stroke-width="1.6"/><rect x="7" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="7" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('c', n > 1 ? 'Align centres' : 'Centre horizontally', '<path d="M16 2v16" stroke-width="1.6"/><rect x="8" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="11" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('r', n > 1 ? 'Align right edges' : 'Align to the right margin', '<path d="M27 2v16" stroke-width="1.6"/><rect x="9" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="15" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('t', n > 1 ? 'Align top edges' : 'Align to the top margin', '<path d="M6 3h20" stroke-width="1.6"/><rect x="8" y="5" width="5" height="12" fill="currentColor" stroke="none"/><rect x="17" y="5" width="5" height="7" fill="currentColor" stroke="none"/>')}${B('m', n > 1 ? 'Align middles' : 'Centre vertically', '<path d="M6 10h20" stroke-width="1.6"/><rect x="8" y="3" width="5" height="14" fill="currentColor" stroke="none"/><rect x="17" y="6" width="5" height="8" fill="currentColor" stroke="none"/>')}${B('b', n > 1 ? 'Align bottom edges' : 'Align to the bottom margin', '<path d="M6 17h20" stroke-width="1.6"/><rect x="8" y="3" width="5" height="12" fill="currentColor" stroke="none"/><rect x="17" y="8" width="5" height="7" fill="currentColor" stroke="none"/>')}${B('dh', 'Distribute horizontally: equal gaps', '<rect x="3" y="5" width="5" height="10" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="5" height="10" fill="currentColor" stroke="none"/><rect x="24" y="5" width="5" height="10" fill="currentColor" stroke="none"/>')}${B('dv', 'Distribute vertically: equal gaps', '<rect x="10" y="1" width="12" height="4" fill="currentColor" stroke="none"/><rect x="10" y="8" width="12" height="4" fill="currentColor" stroke="none"/><rect x="10" y="15" width="12" height="4" fill="currentColor" stroke="none"/>')}${B('sw', 'Same width as the first selected panel', '<rect x="4" y="3" width="24" height="5" fill="currentColor" stroke="none"/><rect x="4" y="12" width="24" height="5" fill="none"/>')}</span><span class="hint">${n > 1 ? `${n} panels selected` : 'Shift+click to select more panels'}</span>`;
+  return `<span class="abar">${B('l', n > 1 ? 'Align left edges' : 'Align to the left margin', '<path d="M5 2v16" stroke-width="1.6"/><rect x="7" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="7" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('c', n > 1 ? 'Align centres' : 'Centre horizontally', '<path d="M16 2v16" stroke-width="1.6"/><rect x="8" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="11" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('r', n > 1 ? 'Align right edges' : 'Align to the right margin', '<path d="M27 2v16" stroke-width="1.6"/><rect x="9" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="15" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('t', n > 1 ? 'Align top edges' : 'Align to the top margin', '<path d="M6 3h20" stroke-width="1.6"/><rect x="8" y="5" width="5" height="12" fill="currentColor" stroke="none"/><rect x="17" y="5" width="5" height="7" fill="currentColor" stroke="none"/>')}${B('m', n > 1 ? 'Align middles' : 'Centre vertically', '<path d="M6 10h20" stroke-width="1.6"/><rect x="8" y="3" width="5" height="14" fill="currentColor" stroke="none"/><rect x="17" y="6" width="5" height="8" fill="currentColor" stroke="none"/>')}${B('b', n > 1 ? 'Align bottom edges' : 'Align to the bottom margin', '<path d="M6 17h20" stroke-width="1.6"/><rect x="8" y="3" width="5" height="12" fill="currentColor" stroke="none"/><rect x="17" y="8" width="5" height="7" fill="currentColor" stroke="none"/>')}${B('dh', 'Distribute horizontally: equal gaps', '<rect x="3" y="5" width="5" height="10" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="5" height="10" fill="currentColor" stroke="none"/><rect x="24" y="5" width="5" height="10" fill="currentColor" stroke="none"/>')}${B('dv', 'Distribute vertically: equal gaps', '<rect x="10" y="1" width="12" height="4" fill="currentColor" stroke="none"/><rect x="10" y="8" width="12" height="4" fill="currentColor" stroke="none"/><rect x="10" y="15" width="12" height="4" fill="currentColor" stroke="none"/>')}${B('ss', 'Same size (width and height) as the first selected panel', '<rect x="3" y="5" width="11" height="10" fill="currentColor" stroke="none"/><rect x="18" y="5" width="11" height="10" fill="currentColor" stroke="none"/>')}${B('sw', 'Same width as the first selected panel', '<rect x="4" y="3" width="24" height="5" fill="currentColor" stroke="none"/><rect x="4" y="12" width="24" height="5" fill="none"/>')}</span><span class="hint">${n > 1 ? `${n} panels selected` : 'Shift+click to select more panels'}</span>`;
 }
 function alignPanels(how) {
   const ids = [...new Set([selected, ...multi])].filter(i => st.free[i]); if (!ids.length) return;
@@ -612,6 +617,7 @@ function alignPanels(how) {
   const grp = ids;
   if (how === 'l') ids.forEach(i => F[i].x = L); if (how === 'r') ids.forEach(i => F[i].x = R2 - F[i].w); if (how === 'c') ids.forEach(i => F[i].x = (L + R2) / 2 - F[i].w / 2);
   if (how === 't') ids.forEach(i => F[i].y = T); if (how === 'b') ids.forEach(i => F[i].y = Bt - F[i].h); if (how === 'm') ids.forEach(i => F[i].y = (T + Bt) / 2 - F[i].h / 2);
+  if (how === 'ss') { const w = F[ids[0]].w, hh = F[ids[0]].h; ids.slice(1).forEach(i => { F[i].w = w; F[i].h = hh; }); }
   if (how === 'sw') { const w = F[ids[0]].w; ids.slice(1).forEach(i => { F[i].w = w; fitFreeH(i); }); }
   if (how === 'dh' || how === 'dv') {
     if (grp.length < 3) { say('Distributing needs three or more panels (Shift+click to select them).'); return; }
@@ -620,7 +626,7 @@ function alignPanels(how) {
     let pos = first; o.forEach(i => { F[i][x] = pos; pos += F[i][w] + gap; });
   }
   ids.concat(grp).forEach(i => { ['x', 'y', 'w', 'h'].forEach(q => F[i][q] = +F[i][q].toFixed(2)); });
-  update(); say({ l: 'Aligned left.', c: 'Centred.', r: 'Aligned right.', t: 'Aligned top.', m: 'Aligned middle.', b: 'Aligned bottom.', dh: 'Equal horizontal gaps.', dv: 'Equal vertical gaps.', sw: 'Same width.' }[how]);
+  update(); say({ l: 'Aligned left.', c: 'Centred.', r: 'Aligned right.', t: 'Aligned top.', m: 'Aligned middle.', b: 'Aligned bottom.', dh: 'Equal horizontal gaps.', dv: 'Equal vertical gaps.', sw: 'Same width.', ss: 'Same size.' }[how]);
 }
 // ---- Background removal: makes the plot's background colour transparent ----
 function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
@@ -758,6 +764,7 @@ document.querySelector('.set').addEventListener('click', e => {
   if (b.parentElement.id === 'uimode') { st.ui = b.dataset.v; applyTabs(); save(); return; }
   if (b.dataset.cs) { st[b.dataset.cs] = !st[b.dataset.cs]; return update(); }
   if (b.dataset.lay) {
+    if (b.dataset.lay === 'grid' && st.layout !== 'grid') { const filled = st.imgs.filter(Boolean).length; st.gridN = Math.max(filled, 3); st.gcols = Math.min(st.gridN, st.gridN <= 4 ? st.gridN : Math.ceil(Math.sqrt(st.gridN))); }
     const toFree = b.dataset.lay === 'free' && !isFree();
     if (toFree) st.free = areas().map(a => ({ x: +a.x.toFixed(2), y: +a.y.toFixed(2), w: +a.w.toFixed(2), h: +a.h.toFixed(2) }));
     st.layout = b.dataset.lay; selected = -1; update();
@@ -775,7 +782,7 @@ $('page').addEventListener('change', e => { st.page = e.target.value; selected =
 $('dpi').addEventListener('change', e => { st.dpi = +e.target.value; update(); });
 $('journal').addEventListener('change', e => { st.journal = e.target.value; const J = JOURNALS[st.journal]; if (J.widths.length) st.w = J.widths[J.widths.length - 1][1]; if (J.maxH && st.h > J.maxH) st.h = Math.floor(J.maxH); update(); });
 const num = (id, key, lo, hi) => $(id).addEventListener('change', e => { const v = parseFloat(e.target.value); if (isFinite(v)) st[key] = Math.min(hi, Math.max(lo, v)); update(); });
-num('w', 'w', 20, 300); num('h', 'h', 20, 400); num('lsize', 'lsize', 5, 24); num('gap', 'gap', 0, 20); num('capsize', 'capsize', 5, 14); num('pad', 'pad', 0, 20); num('fnsize', 'fnSize', 5, 24);
+num('w', 'w', 20, 300); num('h', 'h', 20, 400); num('lsize', 'lsize', 5, 24); num('gap', 'gap', 0, 20); num('capsize', 'capsize', 5, 14); num('pad', 'pad', 0, 20); num('gridn', 'gridN', 1, 48); num('gcols', 'gcols', 1, 12); num('fnsize', 'fnSize', 5, 24);
 num('bw', 'bw', 0.25, 6); num('ipad', 'ipad', 0, 10); num('radius', 'radius', 0.5, 30); num('outm', 'outm', 0, 20);
 $('auto').addEventListener('click', () => {
   if (isFree()) {
@@ -788,10 +795,11 @@ $('auto').addEventListener('click', () => {
   const rows = Array(L.r).fill(0);
   L.a.forEach(([r, c, rs, cs], i) => {
     if (rs !== 1) return;
-    const im = img(st.imgs[i]), w = cs * cw + (cs - 1) * g, ar = ready(im) ? im.naturalWidth / im.naturalHeight : 4 / 3;
+    const im = img(st.imgs[i]), w = cs * cw + (cs - 1) * g, ar = st.layout === 'grid' && st.gaspect !== 'auto' ? +st.gaspect : ready(im) ? im.naturalWidth / im.naturalHeight : 4 / 3;
     const pcl = panelCapLines(i, w), cap = pcl.length ? LH(pcl) + 1.2 : 0;
     rows[r] = Math.max(rows[r], w / ar + lab + cap);
   });
+  if (st.layout === 'grid') { const mx = Math.max(...rows); rows.fill(mx || cw * 0.75 + lab); } // equal rows: all panels the same size
   rows.forEach((v, r) => { if (!v) rows[r] = cw * 0.75 + lab; });
   st.h = Math.round(rows.reduce((s, v) => s + v, 0) + g * (L.r - 1) + 2 * m + figCapH());
   const mx = JOURNALS[st.journal].maxH; update();
@@ -1051,7 +1059,7 @@ $('sel').addEventListener('click', e => {
   if (id === 'desel') { selected = -1; renderSel(); draw(); }
 });
 function readNamed(files) { // [{src, name}]
-  return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res({ src: r.result, name: f.name }); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean));
+  return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res({ src: r.result, name: f.name }); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true })));
 }
 function readFiles(files) {
   return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean));
@@ -1106,7 +1114,7 @@ function splitPanel(i, side, src) { // shrink panel i to half and put the new im
 }
 function dropOnFigure(srcs, e) {
   const z = dropZone(e); dropHint = null; if (!srcs.length) return;
-  if (!z) { place(srcs, -1); return; }
+  if (!z || (srcs.length > 1 && !['l', 'r', 't', 'b'].includes(z.zone))) { place(srcs, -1); return; } // several at once: keep their order, from the first empty panel
   const first = srcs[0], rest = srcs.slice(1);
   if (z.zone === 'fill' || z.zone === 'replace') { const old = st.imgs[z.i]; st.imgs[z.i] = first; st.orig[z.i] = null; if (st.zoom) st.zoom[z.i] = null; if (isFree() && st.free[z.i]) st.free[z.i].pending = true; fitPending(); selected = z.i; update(); say(z.zone === 'replace' ? `Image in panel ${labelText(z.i) || z.i + 1} replaced${old && usedAt(old) < 0 && st.lib.some(l => l.src === old) ? '; the old one is still in the tray' : ''}.` : `Image placed in panel ${labelText(z.i) || z.i + 1}.`); }
   else if (z.zone === 'new') { const w = Math.min(60, (st.w - 2 * margin()) / 2); st.free.push({ x: Math.max(0, z.p.x - w / 2), y: Math.max(0, z.p.y - w * 0.375), w, h: w * 0.75, pending: true }); const n = st.free.length; ARRS().forEach(a => { while (a.length < n) a.push(null); }); st.imgs[n - 1] = first; fitPending(); selected = n - 1; update(); say('New panel added where you dropped it.'); }
@@ -1143,6 +1151,7 @@ function place(list, start) {
     }
     fitPending(); update(); say(`${placed} ${placed === 1 ? 'image' : 'images'} placed. Drag them into position; red guides show alignment.`); return;
   }
+  if (st.layout === 'grid') { const empty = st.imgs.slice(0, st.gridN).filter(x => !x).length + Math.max(0, st.gridN - st.imgs.length) - (start >= 0 ? 0 : 0); const need = list.length - (start >= 0 ? 1 : 0) - empty; if (need > 0) { st.gridN = Math.min(48, st.gridN + need); if (st.gcols < st.gridN && st.gridN <= 4) st.gcols = st.gridN; } }
   const n = LAYOUTS[st.layout].a.length; let placed = 0;
   if (start >= 0) { st.imgs[start] = list.shift(); placed++; }
   for (let i = 0; i < n && list.length; i++) if (!st.imgs[i]) { st.imgs[i] = list.shift(); placed++; }

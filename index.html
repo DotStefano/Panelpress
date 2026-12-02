@@ -68,6 +68,13 @@
       </div>
       <details class="grp" data-g="layout" data-tab="layout"><summary><b>Layout</b><span class="cur" id="cur-layout"></span></summary><div class="gbody">
         <div class="lays" id="lays"></div>
+        <div class="gridopts" id="gridopts">
+          <h4 class="sub">Equal panels</h4>
+          <div class="row"><input type="number" id="gridn" min="1" max="48" step="1" aria-label="Number of panels"><span class="unit">panels in</span><input type="number" id="gcols" min="1" max="12" step="1" aria-label="Number of columns"><span class="unit">columns</span></div>
+          <div class="row"><span class="unit" style="min-width:5.5em">Panel shape</span><div class="seg" id="gaspect" style="flex:1 1 auto"></div></div>
+          <div class="row"><span class="unit" style="min-width:5.5em">Images</span><div class="seg" id="gfit" style="flex:1 1 auto"></div></div>
+          <p class="hint">Every panel gets exactly the same size. Drop several images at once and they fill the panels in order; more images than panels add panels. "Fit to images" then sets the height.</p>
+        </div>
         <p class="hint" id="freehint">Free layout: drag panels anywhere, drag the corner handle to resize (Shift frees the proportions), arrow keys nudge. Red lines show when edges or centres line up.</p>
         <div class="row" id="snaprow"><div class="seg" id="snap" style="flex:1 1 auto"></div><div class="seg" id="guides" style="flex:1 1 auto"></div></div>
       </div></details>

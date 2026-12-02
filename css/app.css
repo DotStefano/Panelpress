@@ -181,3 +181,6 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .th .tag{position:absolute;top:2px;left:2px;background:var(--sel);color:#fff;font:700 11px "Source Sans 3",sans-serif;border-radius:3px;padding:0 4px}
 .th .x{position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:50%;background:rgba(28,39,51,.7);color:#fff;font-size:13px;line-height:20px;cursor:pointer;padding:0}
 .th:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.gridopts{display:grid;gap:8px;padding:8px 10px 10px;border:1px solid var(--line);border-radius:6px}
+.gridopts h4.sub{margin:0}
+.gridopts input[type=number]{width:72px}
