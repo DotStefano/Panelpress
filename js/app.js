@@ -1049,7 +1049,11 @@ cv.addEventListener('pointermove', e => {
     if (!st.imgs[down]) return; moved = true; cv.style.cursor = 'grabbing';
     ghost = { from: down, over: hit(e), x: p.x, y: p.y }; draw(); return;
   }
-  if (down < 0) showHover(hit(e));
+  if (down < 0) { // keep the bubbles while the pointer travels from the panel to them
+    let hv = hit(e);
+    if (hv < 0 && hovI >= 0) { const a = areas()[hovI], pad = 30 / (k * org.s); if (a && p.x > a.x - pad && p.x < a.x + a.w + pad && p.y > a.y - pad && p.y < a.y + a.h + pad) hv = hovI; }
+    if (hv < 0) hideHoverSoon(); else { clearTimeout(hovT); showHover(hv); }
+  }
   if (down < 0) {
     const ed = edgeAt(p); let c = ed ? (ed.side === 'l' || ed.side === 'r' ? 'ew-resize' : 'ns-resize') : '';
     if (!c && isFree()) { const i = hit(e); if (i >= 0) { const a = areas()[i], hs = 12 / (k * org.s); c = p.x > a.x + a.w - hs && p.y > a.y + a.h - hs ? 'nwse-resize' : 'move'; } }
@@ -1196,7 +1200,8 @@ function showHover(i) {
   Object.entries(arrows).forEach(([d, [x, y, ch]]) => { if (expandTarget(i, d)) html += `<button class="hb arr" style="left:${x}px;top:${y}px" data-hv="${d}" title="Expand ${d === 'up' ? 'upwards' : d === 'down' ? 'downwards' : d === 'left' ? 'to the left' : 'to the right'} into the next cell" aria-label="Expand ${d}">${ch}</button>`; });
   el.innerHTML = html; el.hidden = false;
 }
-function hideHoverSoon() { clearTimeout(hovT); hovT = setTimeout(() => { if (!$('hovui').matches(':hover')) { $('hovui').hidden = true; $('hovmenu').hidden = true; hovI = -1; } }, 250); }
+function hideHoverSoon() { clearTimeout(hovT); hovT = setTimeout(() => { if (!$('hovui').matches(':hover') && !$('hovmenu').matches(':hover')) { $('hovui').hidden = true; $('hovmenu').hidden = true; hovI = -1; } }, 700); }
+['hovui', 'hovmenu'].forEach(id => { $(id).addEventListener('pointerover', () => clearTimeout(hovT)); $(id).addEventListener('pointerleave', e => { if (!e.relatedTarget || (e.relatedTarget !== cv && !e.relatedTarget.closest?.('#hovui, #hovmenu'))) hideHoverSoon(); }); });
 $('hovui').addEventListener('click', e => {
   const b = e.target.closest('[data-hv]'); if (!b || hovI < 0) return; const i = hovI, v = b.dataset.hv;
   if (v === 'plus') {
