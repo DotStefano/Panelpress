@@ -32,7 +32,7 @@
   <div class="wrap">
     <aside class="card set" aria-label="Settings" id="aside">
       <div class="tabs steps" role="tablist" aria-label="Steps">
-        <button role="tab" data-tabbtn="size"><b>01</b>Size</button><button role="tab" data-tabbtn="layout"><b>02</b>Layout</button><button role="tab" data-tabbtn="text"><b>03</b>Text</button><button role="tab" data-tabbtn="style"><b>04</b>Style</button>
+        <button role="tab" data-tabbtn="size">Size</button><button role="tab" data-tabbtn="layout">Layout</button><button role="tab" data-tabbtn="text">Text</button><button role="tab" data-tabbtn="style">Style</button>
       </div>
       <details class="grp" data-g="journal" data-tab="size"><summary><b>Journal</b><span class="cur" id="cur-journal"></span></summary><div class="gbody">
         <select id="journal" aria-label="Journal"></select>
@@ -70,7 +70,7 @@
         <div class="seg" id="capmode"></div>
         <div class="cblock" id="fnblock">
           <h4 class="sub">Figure number</h4>
-          <div class="row"><select id="fnword" aria-label="Word before the number" style="flex:1 1 130px;width:auto"></select><input type="text" id="fncustom" maxlength="30" placeholder="Word" aria-label="Custom word" style="flex:1 1 90px;width:auto"><input type="text" id="fnnum" maxlength="8" placeholder="1" aria-label="Number" style="width:64px"><select id="fnpunct" aria-label="Punctuation after the number" style="width:auto"></select></div>
+          <div class="row"><select id="fnword" aria-label="Word before the number" style="flex:1 1 130px;width:auto"></select><input type="text" id="fncustom" maxlength="30" placeholder="Word" aria-label="Custom word" style="flex:1 1 90px;width:auto"><input type="text" id="fnnum" maxlength="8" placeholder="1" aria-label="Number" style="width:64px"><select id="fnpunct" aria-label="Punctuation after the number" title="Punctuation after the number" style="width:auto"></select></div>
           <div class="row capst adv"><select id="fnfont" aria-label="Figure number font" style="flex:1 1 130px;width:auto"></select><input type="number" id="fnsize" min="5" max="24" step="0.5" aria-label="Figure number size in points" style="width:72px"><span class="unit">pt</span><button data-cs="leadB" title="Bold" aria-label="Bold figure number"><b>B</b></button><button data-cs="leadI" title="Italic" aria-label="Italic figure number"><i>I</i></button><input type="color" id="leadcol" title="Colour" aria-label="Figure number colour"></div>
           <p class="hint" id="fnprev"></p>
         </div>

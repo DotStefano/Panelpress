@@ -224,7 +224,7 @@ const MC0 = document.createElement('canvas').getContext('2d');
 const capFont = () => (FONTS[st.capfont] || FONTS.arial)[1];
 function migrate(o, raw) { // older saves kept "Figure 1." inside the legend text: split it out once
   if (raw && raw.fnWord === undefined && typeof o.figcap === 'string') {
-    const m = /^\s*((?:Supplementary\s+Figure|Extended\s+Data\s+Fig\.?|Figure|Fig\.?|Table|Graph))\s*(S?\d+[A-Za-z]?)\s*([.:|])?\s*/i.exec(o.figcap);
+    const m = /^\s*((?:Supplementary\s+Figure|Extended\s+Data\s+Fig\.?|Figure|Fig\.?|Table|Graph))\s*(S?\d+[A-Za-z]?)\s*([.:|)])?\s*/i.exec(o.figcap);
     if (m) { const w = m[1].replace(/\s+/g, ' '), known = FNWORDS.find(x => x.toLowerCase() === w.toLowerCase()); o.fnWord = known || 'custom'; if (!known) o.fnCustom = w; o.fnNum = m[2]; o.fnPunct = m[3] || ''; o.figcap = o.figcap.slice(m[0].length); }
     else o.fnWord = 'none';
     o.fnFont = o.capfont || 'arial'; o.fnSize = o.capsize || 7;
@@ -522,7 +522,7 @@ function renderControls() {
   $('fnword').innerHTML = [...FNWORDS.map(w => [w, w]), ['custom', 'Custom…'], ['none', 'No word, number only']].map(([v, l]) => `<option value="${esc(v)}"${v === st.fnWord ? ' selected' : ''}>${esc(l)}</option>`).join('');
   $('fncustom').style.display = st.fnWord === 'custom' ? '' : 'none'; if (document.activeElement !== $('fncustom')) $('fncustom').value = st.fnCustom;
   if (document.activeElement !== $('fnnum')) $('fnnum').value = st.fnNum;
-  $('fnpunct').innerHTML = [['.', 'Figure 1.'], [':', 'Figure 1:'], [' |', 'Figure 1 |'], [' —', 'Figure 1 —'], ['', 'Figure 1']].map(([v, l]) => `<option value="${esc(v)}"${v === st.fnPunct ? ' selected' : ''}>${esc(l.replace('Figure 1', '1'))}</option>`).join('');
+  $('fnpunct').innerHTML = [['.', '.  period'], [':', ':  colon'], [')', ')  parenthesis'], [' |', '|  bar'], [' —', '—  dash'], ['', 'none']].map(([v, l]) => `<option value="${esc(v)}"${v === st.fnPunct ? ' selected' : ''}>${esc(l)}</option>`).join('');
   $('fnfont').innerHTML = fontOptions(st.fnFont); $('fnsize').value = st.fnSize;
   $('fnprev').textContent = fnText() ? `Shows as "${fnText()}" followed by the legend text.` : 'No figure number: the legend starts with its text.';
   $('lfont').innerHTML = fontOptions(st.lfont);

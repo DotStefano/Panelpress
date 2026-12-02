@@ -186,7 +186,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .gridopts input[type=number]{width:72px}
 
 .tabs.steps{background:none;padding:0;border-radius:0;gap:0;border-bottom:1px solid var(--line);margin:12px 0 6px}
-.steps button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 4px 9px;border-radius:0;box-shadow:none !important;background:none !important;color:var(--soft);font:600 15px "Source Sans 3",sans-serif;border-bottom:2px solid transparent;margin-bottom:-1px}
+.steps button{display:flex;justify-content:center;align-items:center;padding:10px 4px 10px;border-radius:0;box-shadow:none !important;background:none !important;color:var(--soft);font:600 15px "Source Sans 3",sans-serif;border-bottom:2px solid transparent;margin-bottom:-1px}
 .steps button b{font:500 11px ui-monospace,Menlo,monospace;letter-spacing:.06em;color:var(--soft);opacity:.75}
 .steps button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
 .steps button[aria-selected=true] b{color:var(--acc);opacity:1}
