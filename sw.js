@@ -1,5 +1,5 @@
 // PanelPress service worker: the app works offline after the first visit.
-const VERSION = 'panelpress-1.2.1';
+const VERSION = 'panelpress-1.2.2';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',

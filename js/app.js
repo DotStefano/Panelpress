@@ -1180,6 +1180,15 @@ function expandPanel(i, dir) {
   const perm = normalizeCells(); selected = perm.indexOf(keepIdx.indexOf(i));
   update(); say(`Panel expanded${gone.some(g => g.src) ? '; the image it covered is in the tray' : ''}. Use ⋯ › Split to undo, or Ctrl+Z.`);
 }
+function deletePanel(i) {
+  if (LAYOUTS[st.layout].a.length <= 1) { say('A figure needs at least one panel.'); return; }
+  toCustom(); const src = st.imgs[i], name = `panel ${labelText(i) || i + 1}`;
+  if (src) addLib([{ src, name }]);
+  const nBefore = st.cells.length; st.cells.splice(i, 1);
+  ARRS().forEach(a => { while (a.length < nBefore) a.push(null); a.splice(i, 1); });
+  normalizeCells(); selected = -1; update();
+  say(`Panel deleted${src ? '; its image is in the tray' : ''}.`); undoBtn(() => travel(-1));
+}
 function splitCell(i) {
   toCustom(); const [r, c2, rs, cs] = st.cells[i]; if (rs === 1 && cs === 1) return;
   st.cells[i] = [r, c2, 1, 1];
@@ -1196,7 +1205,7 @@ function showHover(i) {
   const X = v => cr.left - sr.left + (org.x + v * org.s) * k, Y = v => cr.top - sr.top + (org.y + v * org.s) * k;
   const cx = X(a.x + a.w / 2), cy = Y(a.y + a.h / 2);
   const arrows = { up: [cx, Y(a.y) + 14, '↑'], down: [cx, Y(a.y + a.h) - 44, '↓'], left: [X(a.x) + 16, cy, '←'], right: [X(a.x + a.w) - 16, cy, '→'] };
-  let html = `<button class="hb plus" style="left:${cx}px;top:${Y(a.y + a.h) + 2}px" data-hv="plus" title="Add a panel below" aria-label="Add a panel below">+</button>`;
+  let html = `<button class="hb del" style="left:${X(a.x + a.w) - 18}px;top:${Y(a.y) + 18}px" data-hv="del" title="Delete this panel" aria-label="Delete this panel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button><button class="hb plus" style="left:${cx}px;top:${Y(a.y + a.h) + 2}px" data-hv="plus" title="Add a panel below" aria-label="Add a panel below">+</button>`;
   Object.entries(arrows).forEach(([d, [x, y, ch]]) => { if (expandTarget(i, d)) html += `<button class="hb arr" style="left:${x}px;top:${y}px" data-hv="${d}" title="Expand ${d === 'up' ? 'upwards' : d === 'down' ? 'downwards' : d === 'left' ? 'to the left' : 'to the right'} into the next cell" aria-label="Expand ${d}">${ch}</button>`; });
   el.innerHTML = html; el.hidden = false;
 }
@@ -1210,7 +1219,7 @@ $('hovui').addEventListener('click', e => {
     const m = $('hovmenu'); m.innerHTML = `<button data-add="one">Below, same width as ${esc(labelText(i) || i + 1)}</button><button data-add="full">Below, full width</button>`;
     m.style.left = b.style.left; m.style.top = (parseFloat(b.style.top) + 34) + 'px'; m.hidden = false; m.dataset.i = i; return;
   }
-  $('hovui').hidden = true; hovI = -1; expandPanel(i, v);
+  $('hovui').hidden = true; hovI = -1; if (v === 'del') { deletePanel(i); return; } expandPanel(i, v);
 });
 $('hovmenu').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b) return; const i = +$('hovmenu').dataset.i; $('hovmenu').hidden = true; $('hovui').hidden = true; hovI = -1; addBelow(i, b.dataset.add === 'full'); });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#hovmenu') && !e.target.closest('#hovui')) $('hovmenu').hidden = true; });
