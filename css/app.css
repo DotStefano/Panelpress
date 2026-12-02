@@ -206,7 +206,7 @@ details.grp>summary::after,details.grp>summary .cur{display:none}
 .pagesel{width:auto !important;min-height:38px;font-size:14px;max-width:170px}
 .qcbtn{border:0;cursor:pointer;min-height:30px;font:600 13px "Source Sans 3",sans-serif}
 .expwrap{position:relative}
-.expmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:15;width:min(330px,90vw);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px;display:grid;gap:8px}
+.expmenu{position:fixed;z-index:40;width:min(330px,90vw);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px;display:grid;gap:8px}
 .expmenu[hidden]{display:none}
 .expmenu .fname{flex:none;display:grid;grid-template-columns:5.5em 1fr;gap:8px;align-items:center}
 .expmenu .exp{display:grid;gap:4px}
@@ -259,3 +259,5 @@ details.grp>summary::after,details.grp>summary .cur{display:none}
 .chip2.on{border-color:var(--acc);color:var(--acc)}
 .dirb{min-width:36px;padding:0 6px !important}
 .annprops{gap:6px}
+.mwlist{display:flex;flex-wrap:wrap;gap:6px}
+.mwi{display:inline-flex;align-items:center;gap:2px}

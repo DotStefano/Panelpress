@@ -16,12 +16,12 @@ PanelPress puts your plots (PNG, JPG, SVG) into a multi-panel figure: A, B, C la
 |---|---|
 | **Journal sizes** | Nature, Cell Press, Science, PLOS and Elsevier column widths and maximum heights, each linked to its source, or a custom size. A page preview (A4, US Letter, Oficio, Legal, A5) shows the figure in a one- or two-column layout. |
 | **Layouts** | Ten templates and a free layout. In the free layout you drag and resize panels with smart guides, grid snapping, align and distribute. |
-| **Images** | Drag files from a folder onto a panel, reorder by dragging, crop or zoom inside a panel. Annotate microscopy with calibrated scale bars, arrows, text and magnified insets. Remove the background of plots (automatically or with an eyedropper); experimental images are protected by an image-integrity warning. |
+| **Images** | Drag files from a folder onto a panel, reorder by dragging, crop or zoom inside a panel. Opens 8- and 16-bit TIFF and reads the pixel size from ImageJ or OME metadata. Annotate microscopy with calibrated scale bars, arrows, text and magnified insets, and blots with lane labels and molecular-weight markers. Remove the background of plots (automatically or with an eyedropper); experimental images are protected by an image-integrity warning. |
 | **Text** | Panel labels (A, a, (A), 1… or custom), the figure number ("Figure 1.", "Fig. 2:", "Table 3 \|"…) styled separately from the legend text, and per-panel captions. About 90 fonts, with bold, italic and colour. |
 | **Style** | Figure and panel backgrounds, suggested palettes (Nature Reviews, Okabe-Ito) or your own, and borders (solid, dashed, dotted, double; square or rounded) around the figure or each image. |
 | **Quality check** | Real resolution of every panel at print size, minimum text size, line widths and JPEG warnings. A colour-blindness preview, and a loupe that shows the export pixel for pixel. |
 | **Export** | PNG with dpi metadata. PDF with vector text, embedded fonts, and SVG plots kept as vectors. Uncompressed TIFF. Editable PowerPoint. LaTeX zip with a TikZ figure and a Beamer slide. |
-| **Projects** | Undo and redo, and save or open a project file (`.json`, images included) to continue on another computer. |
+| **Projects** | Undo and redo. Work is saved automatically in the browser (IndexedDB, room for large images), and a project file (`.json`, images included) moves it to another computer. |
 
 ## Use
 

@@ -67,13 +67,22 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', ann: [], bgok: [], lib: [], gc: 2, gr: 2, cells: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', ann: [], bgok: [], imeta: {}, lib: [], gc: 2, gr: 2, cells: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.layout && LAYOUTS[s.layout]) st = migrate({ ...DEF, ...s }, s); if (!['rect', 'round'].includes(st.shape)) st.shape = 'rect'; } catch (e) {}
 const say = t => { $('msg').textContent = t; };
-const save = () => { commitSoon(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { say('The images are too large for the browser to remember; export before closing, or use Save project.'); } };
+// Autosave: IndexedDB has room for many large images (localStorage stops at about 5 MB)
+const IDB = (() => { let dbp = null; const open = () => dbp || (dbp = new Promise((res, rej) => { try { const rq = indexedDB.open('panelpress', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } }));
+  const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', mode), s = t.objectStore('kv'), r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }));
+  return { get: k2 => tx('readonly', s => s.get(k2)), put: (k2, v) => tx('readwrite', s => s.put(v, k2)) }; })();
+let saveT = null, saveWarned = false, loadedFromDb = false;
+function persistNow() { clearTimeout(saveT); const data = JSON.stringify(st); return IDB.put(KEY, data).then(() => { try { localStorage.removeItem(KEY); } catch (e) {} }).catch(() => { try { localStorage.setItem(KEY, data); } catch (e) { if (!saveWarned) { saveWarned = true; say('This browser could not keep a copy of your work: use Save project before closing.'); } } }); }
+const save = () => { commitSoon(); clearTimeout(saveT); saveT = setTimeout(persistNow, 400); };
+addEventListener('pagehide', () => persistNow());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistNow(); });
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 // Undo history: snapshots share the (immutable) image strings, so they stay light
 const UNTRACKED = ['open', 'ptarget', 'tab', 'more'];
 const clone = v => Array.isArray(v) ? v.map(clone) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, clone(b)])) : v;
@@ -276,8 +285,30 @@ function areas() {
 const hasLab = () => st.lstyle !== 'none' && !(st.lstyle === 'custom' && !st.custom.some((t, i) => i < LAYOUTS[st.layout].a.length && t !== ''));
 const labH = () => hasLab() ? st.lsize * PT * 1.15 : 0;
 const panelCapLines = (i, w) => panelCaps() ? wrap(st.caps[i] || '', w) : [];
+const annFont = (pt, b) => `${b ? 'bold ' : ''}${pt * PT * 100}px ${(FONTS[st.lfont] || FONTS.arial)[1]}`;
+const textMm = (t, pt, b) => { MC.font = annFont(pt, b); return MC.measureText(t).width / 100; };
+const laneLabels = L => { const l = L.labels.split(',').map(s2 => s2.trim()); while (l.length < L.n) l.push(''); return l.slice(0, L.n); };
+function laneSpace(i) { const L = st.ann[i] && st.ann[i].lanes; if (!L || !L.on) return 0; const lh = L.size * PT, mx = Math.max(0, ...laneLabels(L).map(t => textMm(t, L.size))); return (L.rot === 0 ? lh * 1.3 : L.rot === 90 ? mx + 1 : mx * 0.72 + lh) + 1.2; }
+function mwSpace(i) { const M = st.ann[i] && st.ann[i].mw; if (!M || !M.on || !M.items.length) return 0; return Math.max(...M.items.map(m => textMm(m.label || '000', M.size)), textMm(M.unit, M.size)) + 3.2; }
+function drawOuterAnn(ctx, i, r, k) { // labels outside the image: lanes above, ladder to the left
+  const A = st.ann[i]; if (!A) return; ctx.save(); ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  const L = A.lanes;
+  if (L && L.on) { const labs = laneLabels(L), n = labs.length, pt = L.size * PT;
+    ctx.font = `${pt * k}px ${(FONTS[st.lfont] || FONTS.arial)[1]}`;
+    labs.forEach((t, q) => { if (!t) return; const cx = (r.x + (L.l + (q + 0.5) * (L.r - L.l) / n) * r.w) * k, by = (r.y - 1) * k;
+      ctx.save(); ctx.translate(cx, by);
+      if (L.rot === 0) { ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(t, 0, 0); }
+      else { ctx.rotate(-L.rot * Math.PI / 180); ctx.textAlign = 'left'; ctx.textBaseline = L.rot === 90 ? 'middle' : 'alphabetic'; ctx.fillText(t, 0, 0); }
+      ctx.restore(); }); }
+  const M = A.mw;
+  if (M && M.on && M.items.length) { const pt = M.size * PT; ctx.font = `${pt * k}px ${(FONTS[st.lfont] || FONTS.arial)[1]}`; ctx.lineWidth = Math.max(0.25 * k, 1);
+    M.items.forEach(m => { const y = (r.y + m.y * r.h) * k; ctx.beginPath(); ctx.moveTo((r.x - 1.6) * k, y); ctx.lineTo(r.x * k, y); ctx.stroke(); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(m.label, (r.x - 2.1) * k, y); });
+    ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.fillText(M.unit, (r.x - 2.1) * k, (r.y - 1) * k); }
+  ctx.restore();
+}
 function imgBox(a, i) { // where the picture goes inside an area, after the label above and the caption below
   let { x, y, w, h } = a;
+  { const ls = laneSpace(i), ms = mwSpace(i); if (ls) { y += ls; h -= ls; } if (ms) { x += ms; w -= ms; } }
   if (st.lpos === 'out' && hasLab()) { const o = labH() + 0.6; y += o; h -= o; }
   const pl = panelCapLines(i, w); if (pl.length) h -= LH(pl) + 1.2;
   if (st.border !== 'none' && st.bscope !== 'all' && st.ipad) { const p = st.ipad + st.bw * PT; x += p; y += p; w -= 2 * p; h -= 2 * p; }
@@ -377,7 +408,7 @@ function paint(ctx, k, preview) { // k = pixels per mm
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(im, r.sx, r.sy, r.sw, r.sh, r.x * k, r.y * k, r.w * k, r.h * k);
       ctx.restore();
-      drawAnn(ctx, i, r, k, im, preview);
+      drawAnn(ctx, i, r, k, im, preview); drawOuterAnn(ctx, i, r, k);
       if (st.border !== 'none' && st.bscope !== 'all') { const f = imgFrame(r); frame(ctx, f.x * k, f.y * k, f.w * k, f.h * k, k, preview); }
     } else if (preview) {
       ctx.fillStyle = '#f3f5f7'; ctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
@@ -645,7 +676,10 @@ let annE = null; // {i, mode: null|'arrow'|'text'|'inset', sel, drag}
 const ANNCOLS = [['#ffffff', 'White'], ['#000000', 'Black'], ['#ffd400', 'Yellow'], ['#e4002b', 'Red'], ['#00c3ff', 'Cyan']];
 function openAnn(i) {
   if (bgE) closeBgEdit(true); if (zoomE) closeZoom(true);
-  const A = annOf(i); if (!A.scale) A.scale = { on: false, mode: 'width', val: 0, len: 50, pos: 'br', col: '#ffffff', label: true, size: 7 };
+  const A = annOf(i), M = metaOf(i); if (!A.scale) A.scale = { on: false, mode: 'width', val: 0, len: 50, pos: 'br', col: '#ffffff', label: true, size: 7 };
+  if (M && M.um && !A.scale.val) { A.scale.mode = 'px'; A.scale.val = M.um; A.scale.fromFile = true; }
+  if (!A.lanes) A.lanes = { on: false, n: 4, labels: '', rot: 45, l: 0.06, r: 0.94, size: 7 };
+  if (!A.mw) A.mw = { on: false, unit: 'kDa', items: [], size: 7 };
   annE = { i, mode: null, sel: null }; $('annedit').hidden = false; renderAnn(); draw();
 }
 function closeAnn() { if (!annE) return; annE = null; $('annedit').hidden = true; $('annedit').innerHTML = ''; cv.style.cursor = ''; update(); }
@@ -657,11 +691,25 @@ function renderAnn() {
     <div class="row"><select id="sbmode" style="width:auto"><option value="width"${sb.mode === 'width' ? ' selected' : ''}>Image width is</option><option value="px"${sb.mode === 'px' ? ' selected' : ''}>Pixel size is</option></select><input type="number" id="sbval" min="0" step="any" value="${sb.val || ''}" placeholder="${sb.mode === 'px' ? '0.32' : '400'}" style="width:90px"><span class="unit">${sb.mode === 'px' ? 'µm / px' : 'µm'}</span></div>
     <div class="row"><span class="unit">Bar</span><input type="number" id="sblen" min="0" step="any" value="${sb.len}" style="width:80px"><span class="unit">µm</span><select id="sbpos" style="width:auto">${[['br', 'Bottom right'], ['bl', 'Bottom left'], ['tr', 'Top right'], ['tl', 'Top left']].map(([v, l]) => `<option value="${v}"${sb.pos === v ? ' selected' : ''}>${l}</option>`).join('')}</select><label class="unit"><input type="checkbox" id="sblab"${sb.label ? ' checked' : ''}> label</label></div>
     <div class="row">${cols(sb.col, 'data-sbcol')}</div>
-    <p class="hint">Take the calibration from the microscope metadata (in Fiji: Image › Properties).</p></div>
+    <p class="hint" id="calcheck">${calLine(E.i)}</p></div>
+  <div class="annsec"><h4 class="sub"><label><input type="checkbox" id="lnon"${A.lanes.on ? ' checked' : ''}> Lane labels (blots, gels)</label></h4>
+    ${A.lanes.on ? `<div class="row"><input type="text" id="lnlab" value="${esc(A.lanes.labels)}" placeholder="Ctrl, siRNA 1, siRNA 2, Rescue" style="flex:1 1 220px"></div>
+    <div class="row"><span class="unit">Lanes</span><input type="number" id="lnn" min="1" max="30" step="1" value="${A.lanes.n}" style="width:64px"><select id="lnrot" style="width:auto">${[[0, 'Horizontal'], [45, 'Tilted 45°'], [90, 'Vertical']].map(([v, l]) => `<option value="${v}"${A.lanes.rot === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="row"><span class="unit" style="min-width:5em">First lane</span><input type="range" id="lnl" min="0" max="50" value="${Math.round(A.lanes.l * 100)}" style="flex:1"><span class="unit" style="min-width:5em">Last lane</span><input type="range" id="lnr" min="50" max="100" value="${Math.round(A.lanes.r * 100)}" style="flex:1"></div>
+    <p class="hint">Labels are separated by commas; their number sets the lanes. Move the sliders until each label sits over its lane.</p>` : ''}</div>
+  <div class="annsec"><h4 class="sub"><label><input type="checkbox" id="mwon"${A.mw.on ? ' checked' : ''}> Molecular-weight markers</label></h4>
+    ${A.mw.on ? `<div class="row"><button class="btn${E.mode === 'mw' ? ' on' : ''}" data-addann="mw">+ Marker: click at the band</button><input type="text" id="mwunit" value="${esc(A.mw.unit)}" style="width:70px" aria-label="Unit"></div>
+    ${A.mw.items.length ? `<div class="mwlist">${A.mw.items.map((m, q) => `<span class="mwi"><input type="text" data-mwlab="${q}" value="${esc(m.label)}" placeholder="kDa" style="width:64px"><button class="linkbtn" data-mwdel="${q}" aria-label="Delete marker">×</button></span>`).join('')}</div>` : '<p class="hint">Click "+ Marker", then click on the image at the height of each ladder band.</p>'}` : ''}</div>
   <div class="annsec"><h4 class="sub">Add</h4><div class="row"><button class="btn${E.mode === 'arrow' ? ' on' : ''}" data-addann="arrow">→ Arrow</button><button class="btn${E.mode === 'text' ? ' on' : ''}" data-addann="text">T Text</button><button class="btn${E.mode === 'inset' ? ' on' : ''}" data-addann="inset">⧉ Inset</button></div>
     ${A.items.length ? `<div class="annlist">${A.items.map((x, q) => `<button class="chip2${E.sel === q ? ' on' : ''}" data-annsel="${q}">${x.t === 'arrow' ? '→ arrow' : x.t === 'text' ? 'T ' + esc(x.text.slice(0, 12)) : '⧉ inset'}</button>`).join('')}</div>` : ''}
     ${it ? `<div class="row annprops">${it.t === 'arrow' ? `<span class="unit">Points</span>${[['↖', 225], ['↑', 270], ['↗', 315], ['←', 180], ['→', 0], ['↙', 135], ['↓', 90], ['↘', 45]].map(([s2, a]) => `<button class="btn dirb${it.ang === a ? ' on' : ''}" data-ang="${a}">${s2}</button>`).join('')}<span class="unit">length</span><input type="number" id="alen" min="2" max="30" step="0.5" value="${it.len}" style="width:70px"><span class="unit">mm</span>` : ''}${it.t === 'text' ? `<input type="text" id="atext" value="${esc(it.text)}" maxlength="40" style="flex:1 1 140px"><input type="number" id="asize" min="5" max="24" step="0.5" value="${it.size}" style="width:70px"><span class="unit">pt</span><button class="btn${it.bold ? ' on' : ''}" id="abold"><b>B</b></button>` : ''}${it.t === 'inset' ? `<select id="icorner" style="width:auto">${[['tr', 'Top right'], ['tl', 'Top left'], ['br', 'Bottom right'], ['bl', 'Bottom left']].map(([v, l]) => `<option value="${v}"${it.corner === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="unit">size</span><input type="range" id="isize" min="20" max="60" step="1" value="${Math.round(it.size * 100)}" style="width:120px">` : ''}<span class="row" style="gap:4px">${cols(it.col, 'data-itcol')}</span><button class="btn" id="adel">Delete</button></div>` : ''}</div>`;
   cv.style.cursor = E.mode ? 'crosshair' : '';
+}
+function calLine(i) {
+  const A = st.ann[i], sb = A && A.scale, im = img(st.imgs[i]), M = metaOf(i); if (!sb) return '';
+  if (!sb.val || !ready(im)) return M && M.um ? `From the file: ${M.um} µm per pixel (${M.calSrc}).` : 'No calibration in the file: enter it from the microscope metadata (Fiji: Image › Properties).';
+  const u = umPerPx(sb, im), wid = u * im.naturalWidth;
+  return `${sb.fromFile && M && M.um === sb.val ? 'From the file (' + M.calSrc + '): ' : 'Entered by hand: '}1 px = ${+u.toPrecision(4)} µm · the image is ${+wid.toPrecision(4)} × ${+(u * im.naturalHeight).toPrecision(4)} µm. Check that this matches your acquisition.`;
 }
 function annPoint(e) { // pointer → fractions of panel annE.i's shown image, or null
   const a = areas()[annE.i], im = img(st.imgs[annE.i]); if (!a || !ready(im)) return null;
@@ -674,6 +722,7 @@ function annDown(e) {
   const pt = annPoint(e); if (!pt) return false; const A = annOf(annE.i), dark = '#ffffff';
   if (annE.mode === 'arrow') { A.items.push({ t: 'arrow', x: pt.fx, y: pt.fy, ang: 45, len: 6, col: dark }); annE.sel = A.items.length - 1; annE.mode = null; }
   else if (annE.mode === 'text') { A.items.push({ t: 'text', x: pt.fx, y: pt.fy, text: 'Label', size: 7, bold: true, col: dark }); annE.sel = A.items.length - 1; annE.mode = null; }
+  else if (annE.mode === 'mw') { A.mw.items.push({ y: pt.fy, label: '' }); A.mw.items.sort((a, b) => a.y - b.y); annE.mode = null; renderAnn(); draw(); save(); const q = A.mw.items.findIndex(m => m.y === pt.fy), inp = document.querySelector(`[data-mwlab="${q}"]`); if (inp) inp.focus(); return true; }
   else if (annE.mode === 'inset') { annDrag = { inset: true, x0: pt.fx, y0: pt.fy }; A.items.push({ t: 'inset', sx: pt.fx, sy: pt.fy, sw: 0.01, sh: 0.01, corner: 'tr', size: 0.38, col: '#ffffff' }); annE.sel = A.items.length - 1; }
   else { const q = annHit(pt); if (q < 0) return true; annE.sel = q; annDrag = { q, dx: A.items[q].x - pt.fx, dy: A.items[q].y - pt.fy }; }
   renderAnn(); draw(); save(); return true;
@@ -695,11 +744,16 @@ $('annedit').addEventListener('click', e => {
   if (b.dataset.ang && it) it.ang = +b.dataset.ang;
   if (b.id === 'abold' && it) it.bold = !it.bold;
   if (b.id === 'adel' && it) { A.items.splice(E.sel, 1); E.sel = null; }
+  if (b.dataset.mwdel != null) A.mw.items.splice(+b.dataset.mwdel, 1);
   renderAnn(); draw(); save();
 });
 $('annedit').addEventListener('input', e => {
   const E = annE; if (!E) return; const A = annOf(E.i), sb = A.scale, it = E.sel != null ? A.items[E.sel] : null, v = e.target.value, id = e.target.id;
-  if (id === 'sbval') sb.val = parseFloat(v) || 0; if (id === 'sblen') sb.len = parseFloat(v) || 0;
+  if (id === 'sbval') { sb.val = parseFloat(v) || 0; sb.fromFile = false; } if (id === 'sblen') sb.len = parseFloat(v) || 0;
+  if (id === 'sbval' || id === 'sbmode') { const cl = $('calcheck'); if (cl) cl.textContent = calLine(E.i); }
+  if (id === 'lnlab') { A.lanes.labels = v; const n2 = v.split(',').filter(s2 => s2.trim() !== '').length; if (n2) { A.lanes.n = n2; const ni = $('lnn'); if (ni) ni.value = n2; } }
+  if (id === 'lnn') A.lanes.n = Math.max(1, parseInt(v) || 1); if (id === 'lnl') A.lanes.l = +v / 100; if (id === 'lnr') A.lanes.r = +v / 100;
+  if (id === 'mwunit') A.mw.unit = v; if (e.target.dataset.mwlab != null) A.mw.items[+e.target.dataset.mwlab].label = v;
   if (id === 'atext' && it) it.text = v; if (id === 'asize' && it) it.size = parseFloat(v) || 7; if (id === 'alen' && it) it.len = parseFloat(v) || 6;
   if (id === 'isize' && it) it.size = +v / 100;
   draw(); save();
@@ -707,9 +761,10 @@ $('annedit').addEventListener('input', e => {
 $('annedit').addEventListener('change', e => {
   const E = annE; if (!E) return; const A = annOf(E.i), sb = A.scale, it = E.sel != null ? A.items[E.sel] : null, id = e.target.id;
   if (id === 'sbon') { sb.on = e.target.checked; if (sb.on && !sb.val) say('Enter the image width (or pixel size) in µm so the bar has the right length.'); }
-  if (id === 'sbmode') { sb.mode = e.target.value; sb.val = 0; } if (id === 'sbpos') sb.pos = e.target.value; if (id === 'sblab') sb.label = e.target.checked;
+  if (id === 'sbmode') { sb.mode = e.target.value; sb.val = 0; sb.fromFile = false; }
+  if (id === 'lnon') A.lanes.on = e.target.checked; if (id === 'mwon') A.mw.on = e.target.checked; if (id === 'lnrot') A.lanes.rot = +e.target.value; if (id === 'sbpos') sb.pos = e.target.value; if (id === 'sblab') sb.label = e.target.checked;
   if (id === 'icorner' && it) it.corner = e.target.value;
-  if (['sbon', 'sbmode', 'sbpos', 'sblab', 'icorner'].includes(id)) renderAnn();
+  if (['sbon', 'sbmode', 'sbpos', 'sblab', 'icorner', 'lnon', 'mwon', 'lnrot'].includes(id)) renderAnn();
   draw(); save(); qcSoon();
 });
 // ---- Crop / zoom inside a panel ----
@@ -884,7 +939,10 @@ function quality() { // findings about sharpness and legibility: [{lv: 'ok'|'war
   A.forEach((_, i) => { if (!st.imgs[i]) return;
     if (st.orig[i]) out.push({ lv: 'warn', t: `Panel ${names(i)}: background removed.`, d: 'Fine for plots and diagrams. Never for micrographs, blots, gels or photos of samples: journals treat it as image manipulation.' });
     if (st.zoom[i] && st.zoom[i].s > 1 && !isVector(st.imgs[i])) out.push({ lv: 'info', t: `Panel ${names(i)}: cropped to ${Math.round(100 / st.zoom[i].s)}% of the original width.`, d: 'Keep the uncropped original; journals may ask for it.' });
-    const sb = st.ann[i] && st.ann[i].scale; if (sb && sb.on) out.push({ lv: 'ok', t: `Panel ${names(i)}: scale bar ${sb.len} µm.`, d: 'Check the calibration against your microscope metadata.' }); });
+    const sb = st.ann[i] && st.ann[i].scale, M = metaOf(i);
+    if (sb && sb.on) out.push(sb.fromFile && M && M.um === sb.val ? { lv: 'ok', t: `Panel ${names(i)}: scale bar ${sb.len} µm, calibrated from the file.`, d: M.calSrc } : { lv: 'warn', t: `Panel ${names(i)}: scale bar ${sb.len} µm, calibration entered by hand.`, d: 'Double-check it against the acquisition metadata; a wrong value gives a wrong scale bar.' });
+    if (M && M.bits === 16) out.push({ lv: 'info', t: `Panel ${names(i)}: 16-bit TIFF shown with a linear contrast stretch (${M.min} → black, ${M.max} → white), applied to the whole image.`, d: 'Mention it in the figure legend or methods if your journal asks for image-processing details.' });
+    if (M && M.pages > 1) out.push({ lv: 'warn', t: `Panel ${names(i)}: the TIFF has ${M.pages} images (channels or slices); only the first is shown.`, d: 'To show a merge or another channel, export it from Fiji first.' }); });
   if (!A.some((_, i) => st.imgs[i])) out.push({ lv: 'warn', t: 'No images yet.' });
   out.push({ lv: 'info', t: 'PDF export: text, borders, backgrounds and SVG plots stay vector (sharp at any zoom); PNG, JPG and TIFF images are embedded at the export resolution.', d: 'Fonts are embedded as Liberation Sans, Serif or Mono, which have the same metrics as Arial, Times New Roman and Courier New.' });
   return out;
@@ -1212,8 +1270,42 @@ $('sel').addEventListener('click', e => {
   if (e.target.closest('#selmore')) { selMore = !selMore; renderSel(); return; }
   if (id === 'desel') { selected = -1; renderSel(); draw(); }
 });
+const isTiffFile = f => /\.tiff?$/i.test(f.name) || f.type === 'image/tiff';
+function loadUTIF() {
+  if (window.UTIF) return Promise.resolve(window.UTIF);
+  const add = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  return add('vendor/pako_inflate.min.js').then(() => add('vendor/UTIF.js')).then(() => window.UTIF);
+}
+const srcKey = s => { let hsh = 5381; const step = Math.max(1, Math.floor(s.length / 4000)); for (let q = 0; q < s.length; q += step) hsh = (hsh * 33 + s.charCodeAt(q)) >>> 0; return s.length.toString(36) + '-' + hsh.toString(36); };
+const metaOf = i => { const s2 = st.orig[i] || st.imgs[i]; return s2 ? st.imeta[srcKey(s2)] : null; };
+async function decodeTiff(file) { // TIFF (8 or 16 bit, grey or RGB) → PNG data URL + what was done to show it
+  const U = await loadUTIF(), buf = await file.arrayBuffer(), ifds = U.decode(buf); if (!ifds.length) throw new Error('empty');
+  const f0 = ifds[0]; U.decodeImage(buf, f0, ifds);
+  const W = f0.width, H = f0.height, bits = (f0.t258 || [8])[0], spp = (f0.t277 || [1])[0], le = new Uint8Array(buf, 0, 2)[0] === 0x49;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d'), out = ctx.createImageData(W, H), o = out.data;
+  const info = { bits, pages: ifds.length, w: W, h: H };
+  if (bits === 16) {
+    const dv = new DataView(f0.data.buffer, f0.data.byteOffset, f0.data.byteLength), n = W * H * spp; let mn = 65535, mx = 0;
+    const v = new Uint16Array(n); for (let q = 0; q < n; q++) { const x = dv.getUint16(q * 2, le); v[q] = x; if (x < mn) mn = x; if (x > mx) mx = x; }
+    const sc = mx > mn ? 255 / (mx - mn) : 0; // linear, whole image, no clipping: the only adjustment, reported in the quality check
+    for (let p2 = 0; p2 < W * H; p2++) { for (let ch = 0; ch < 3; ch++) o[p2 * 4 + ch] = Math.round((v[p2 * spp + (spp >= 3 ? ch : 0)] - mn) * sc); o[p2 * 4 + 3] = 255; }
+    info.min = mn; info.max = mx;
+  } else { const rgba = U.toRGBA8(f0); o.set(rgba.subarray(0, o.length)); }
+  ctx.putImageData(out, 0, 0);
+  const desc = String((f0.t270 || [''])[0] || ''), xres = (f0.t282 || [0])[0], unitTag = (f0.t296 || [2])[0];
+  let um = null, src2 = null;
+  const ome = /PhysicalSizeX="([\d.eE+-]+)"(?:[^>]*?PhysicalSizeXUnit="([^"]+)")?/.exec(desc);
+  if (ome) { um = parseFloat(ome[1]) * ({ nm: 1e-3, mm: 1e3 }[ome[2]] || 1); src2 = 'OME-TIFF metadata'; }
+  else if (/ImageJ=/.test(desc) && xres > 0) { const u = (/unit=([^\n]+)/.exec(desc) || [])[1] || ''; const f = /^(micron|µm|um|\\u00B5m)$/i.test(u.trim()) ? 1 : /^nm$/i.test(u.trim()) ? 1e-3 : /^mm$/i.test(u.trim()) ? 1e3 : null; if (f != null) { um = f / xres; src2 = 'ImageJ metadata'; } }
+  else if (unitTag === 3 && xres > 0) { um = 1e4 / xres; src2 = 'TIFF resolution tags (cm)'; }
+  if (um && isFinite(um) && um > 0) { info.um = +um.toPrecision(6); info.calSrc = src2; }
+  return { src: c.toDataURL('image/png'), info };
+}
 function readNamed(files) { // [{src, name}]
-  return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res({ src: r.result, name: f.name }); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true })));
+  const list = [...files].filter(f => f.type.startsWith('image/') || isTiffFile(f));
+  return Promise.all(list.map(f => isTiffFile(f)
+    ? decodeTiff(f).then(r => { st.imeta[srcKey(r.src)] = r.info; return { src: r.src, name: f.name }; }).catch(() => { say(`${f.name} could not be read: open it in Fiji and save it as TIFF or PNG.`); return null; })
+    : new Promise(res => { const r = new FileReader(); r.onload = () => res({ src: r.result, name: f.name }); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true })));
 }
 function readFiles(files) {
   return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean));
@@ -1509,6 +1601,12 @@ function scene() { // everything paint() draws, as positioned objects in mm
 function runs(lines) { // wrapped words -> runs of equal style, lines joined by spaces (the target app re-wraps)
   const out = []; lines.flat().forEach((w, j) => { const last = out[out.length - 1], txt = (j ? ' ' : '') + w.t; if (last && last.b === w.b && last.i === w.i && last.c === w.c && last.f === w.f && last.sz === w.sz) last.t += txt; else out.push({ t: txt, b: w.b, i: w.i, c: w.c, f: w.f, sz: w.sz }); }); return out;
 }
+async function outerPNG(it) { // lane labels and ladder for a panel, over its whole area, transparent
+  const A = st.ann[it.i]; if (!it.r || !A || !((A.lanes && A.lanes.on) || (A.mw && A.mw.on && A.mw.items.length))) return null;
+  const kk = st.dpi / 25.4, a = it.a, c = document.createElement('canvas'); c.width = Math.max(1, Math.round(a.w * kk)); c.height = Math.max(1, Math.round(a.h * kk));
+  const ctx = c.getContext('2d'); ctx.translate(-a.x * kk, -a.y * kk); drawOuterAnn(ctx, it.i, it.r, kk);
+  return new Uint8Array(await (await new Promise(res => c.toBlob(res, 'image/png'))).arrayBuffer());
+}
 async function annPNG(it) { // annotations alone, transparent, to lay over a vector image in the PDF
   const A = st.ann[it.i]; if (!A || (!A.items.length && !(A.scale && A.scale.on))) return null;
   const kk = st.dpi / 25.4, c = document.createElement('canvas'), r = it.r; c.width = Math.max(1, Math.round(r.w * kk)); c.height = Math.max(1, Math.round(r.h * kk));
@@ -1555,6 +1653,7 @@ async function buildPptx() {
     if (it.pb) sl.addShape(pres.ShapeType.rect, { x: I(it.a.x), y: I(it.a.y), w: I(it.a.w), h: I(it.a.h), fill: { color: hex6(it.pb) }, line: { color: hex6(it.pb), width: 0 } });
     if (it.im) sl.addImage({ data: 'image/png;base64,' + b64(await panelPNG(it)), x: I(it.r.x), y: I(it.r.y), w: I(it.r.w), h: I(it.r.h) });
     if (it.frame) box(it.frame);
+    { const op = await outerPNG(it); if (op) sl.addImage({ data: 'image/png;base64,' + b64(op), x: I(it.a.x), y: I(it.a.y), w: I(it.a.w), h: I(it.a.h) }); }
     if (it.cap) text(it.cap.lines, it.cap.x, it.cap.y, it.cap.w, st.capsize);
     if (it.label) sl.addText(it.label.t, { x: I(it.label.x), y: I(it.label.y), w: I(Math.max(6, it.label.t.length * st.lsize * PT * 0.75)), h: I(labH() + 0.5), fontFace: (FONTS[st.lfont] || FONTS.arial)[2], fontSize: st.lsize, bold: st.labB, italic: st.labI, color: '000000', margin: 0, valign: 'top' });
   }
@@ -1576,6 +1675,7 @@ async function buildTikz() { // returns {body, files}: the tikzpicture source an
     if (it.pb) L.push(`  \\fill[${col(it.pb)}] ${rect(it.a)};`);
     if (it.im) { const fn = `panels/panel_${String(it.i + 1).padStart(2, '0')}_${tag}.png`; files.push({ name: fn, data: await panelPNG(it) }); L.push(`  \\node[anchor=north west] at (${n(it.r.x)},${n(it.r.y)}) {\\includegraphics[width=${n(it.r.w)}mm, height=${n(it.r.h)}mm]{${fn}}};`); }
     if (it.frame) L.push(`  \\draw[${style}] ${rect(it.frame)};`);
+    { const op = await outerPNG(it); if (op) { const fn2 = `panels/labels_${String(it.i + 1).padStart(2, '0')}.png`; files.push({ name: fn2, data: op }); L.push(`  \\node[anchor=north west] at (${n(it.a.x)},${n(it.a.y)}) {\\includegraphics[width=${n(it.a.w)}mm, height=${n(it.a.h)}mm]{${fn2}}};`); } }
     if (it.cap) L.push(`  \\node[anchor=north west, text width=${n(it.cap.w)}mm, align=left, font=${fs(st.capsize, false, cfam)}] at (${n(it.cap.x)},${n(it.cap.y)}) {${para(it.cap.lines)}};`);
     if (it.label) L.push(`  \\node[anchor=north west, font=${fs(st.lsize, st.labB, (FONTS[st.lfont] || FONTS.arial)[3])}${st.labI ? '\\itshape' : ''}] at (${n(it.label.x)},${n(it.label.y)}) {${tex(it.label.t)}};`);
   }
@@ -1634,6 +1734,7 @@ async function buildPdf() { // text, borders and backgrounds as vectors; images 
       } catch (err) { console.warn('SVG kept as image:', err); } finally { box.remove(); } }
     }
     if (it.im && !drawn) doc.addImage('data:image/png;base64,' + b64(await panelPNG(it)), 'PNG', it.r.x, it.r.y, it.r.w, it.r.h, undefined, 'FAST');
+    { const op = await outerPNG(it); if (op) doc.addImage('data:image/png;base64,' + b64(op), 'PNG', it.a.x, it.a.y, it.a.w, it.a.h, undefined, 'FAST'); }
     if (it.frame) pdfFrame(it.frame);
     if (it.cap) lines(it.cap.lines, it.cap.x, it.cap.y);
     if (it.label) { doc.setFont(fam(st.lfont), sty(st.labB, st.labI)); doc.setFontSize(st.lsize); doc.setTextColor('#000000'); doc.text(it.label.t, it.label.x, it.label.y, { baseline: 'top' }); }
@@ -1685,7 +1786,9 @@ $('tgrid').addEventListener('click', () => { st.grid = !st.grid; update(); });
 $('trulers').addEventListener('click', () => { st.rulers = !st.rulers; update(); });
 document.querySelectorAll('.fnin').forEach(i => i.addEventListener('input', e => { st.fname = e.target.value; document.querySelectorAll('.fnin').forEach(o => { if (o !== e.target) o.value = st.fname; }); save(); }));
 $('qcbadge').addEventListener('click', () => { const q = $('qc'); q.hidden = !q.hidden; $('qcbadge').setAttribute('aria-expanded', String(!q.hidden)); });
-$('expbtn').addEventListener('click', e => { e.stopPropagation(); const m = $('expmenu'); m.hidden = !m.hidden; $('expbtn').setAttribute('aria-expanded', String(!m.hidden)); });
+$('expbtn').addEventListener('click', e => { e.stopPropagation(); const m = $('expmenu'); m.hidden = !m.hidden; $('expbtn').setAttribute('aria-expanded', String(!m.hidden));
+  if (!m.hidden) { const r = $('expbtn').getBoundingClientRect(); m.style.position = 'fixed'; m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8) + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px'; } });
+addEventListener('scroll', () => { const m = $('expmenu'); if (!m.hidden) { m.hidden = true; $('expbtn').setAttribute('aria-expanded', 'false'); } }, true);
 document.addEventListener('click', e => { if (!$('expmenu').hidden && !e.target.closest('.expwrap')) { $('expmenu').hidden = true; $('expbtn').setAttribute('aria-expanded', 'false'); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('expmenu').hidden) { $('expmenu').hidden = true; $('expbtn').setAttribute('aria-expanded', 'false'); $('expbtn').focus(); } });
 $('undo').addEventListener('click', () => travel(-1));
@@ -1717,6 +1820,11 @@ document.querySelectorAll('details.grp').forEach(d => {
 const ro = new ResizeObserver(() => draw()); ro.observe($('stage'));
 window.addEventListener('resize', draw);
 renderControls(); renderVision(); renderTray(); draw(); commit(); useFonts();
+IDB.get(KEY).then(raw => { // the saved figure loads a moment after the page
+  if (!raw) return; const s = JSON.parse(raw); if (!s || !s.layout || !LAYOUTS[s.layout]) return;
+  st = migrate({ ...DEF, ...s }, s); if (!['rect', 'round'].includes(st.shape)) st.shape = 'rect';
+  hist = []; hi = -1; selected = -1; renderControls(); renderTray(); draw(); commit(); useFonts(); say('Your last figure was restored.');
+}).catch(() => {});
 say('Example loaded with three panels. Drop your PNGs onto the figure to replace them.');
 if (document.fonts) document.fonts.ready.then(draw);
 }
