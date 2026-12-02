@@ -2,7 +2,7 @@
 
 **Multi-panel scientific figures at the exact size your journal asks for, in your browser.**
 
-👉 **Open the app: https://dotstefano.github.io/panelpress/**
+👉 **Open the app: https://dotstefano.github.io/Panelpress/**
 
 ![PanelPress: three panels laid out at Nature's two-column width](docs/screenshot.png)
 
@@ -41,8 +41,8 @@ ggsave("panel_a.png", width = 89, height = 60, units = "mm", dpi = 300, bg = "tr
 PanelPress is a static site with no build step. Clone the repo and serve the folder:
 
 ```bash
-git clone https://github.com/DotStefano/panelpress.git
-cd panelpress
+git clone https://github.com/DotStefano/Panelpress.git
+cd Panelpress
 python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
@@ -55,7 +55,7 @@ vendor/               jsPDF (PDF) and PptxGenJS (PowerPoint)
 fonts/                Liberation fonts, embedded in PDF exports
 ```
 
-Journal sizes were checked in December 2026. Journals change their rules, so confirm them in the author instructions before submitting. Corrections are welcome as [issues](https://github.com/DotStefano/panelpress/issues).
+Journal sizes were checked in December 2026. Journals change their rules, so confirm them in the author instructions before submitting. Corrections are welcome as [issues](https://github.com/DotStefano/Panelpress/issues).
 
 ## Licence
 
@@ -67,7 +67,7 @@ MIT © 2026 Stefano Simonetti Macaya. Third-party components are listed in [THIR
 
 **Figuras científicas de varios paneles al tamaño exacto que pide tu revista, en el navegador.**
 
-👉 **Abrir la aplicación: https://dotstefano.github.io/panelpress/**
+👉 **Abrir la aplicación: https://dotstefano.github.io/Panelpress/**
 
 PanelPress reúne tus gráficos (PNG, JPG, SVG) en una figura de varios paneles, con letras A, B, C, anchos de revista, leyendas, bordes y colores. Luego la exporta en PNG, PDF, TIFF, PowerPoint o LaTeX. Todo ocurre en tu equipo: **las imágenes no salen de tu ordenador**. No hay servidor, cuenta ni seguimiento. Después de la primera visita funciona sin conexión y se puede instalar como aplicación.
 

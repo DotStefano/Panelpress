@@ -132,7 +132,7 @@ input[type=color]{width:44px;height:40px;padding:2px;border:1px solid var(--line
 .ph{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline}
 .size{font-weight:600;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .px{color:var(--soft);font-variant-numeric:tabular-nums}
-.stage{background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:6px;padding:clamp(10px,1.6vw,20px);display:flex;justify-content:center;align-items:center;min-height:200px}
+.stage{background-color:color-mix(in srgb,var(--ink) 6%,transparent);background-image:linear-gradient(color-mix(in srgb,var(--ink) 9%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ink) 9%,transparent) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--ink) 4%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ink) 4%,transparent) 1px,transparent 1px);background-size:40px 40px,40px 40px,8px 8px,8px 8px;background-position:-1px -1px;border-radius:6px;padding:clamp(10px,1.6vw,20px);display:flex;justify-content:center;align-items:center;min-height:200px}
 canvas{display:block;box-shadow:0 1px 3px rgba(0,0,0,.18),0 6px 18px rgba(0,0,0,.08);touch-action:none;cursor:pointer;background:#fff}
 .sel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px}
 .sel b{font-weight:600}
