@@ -37,6 +37,7 @@ const LAYOUTS = {
   'top': { c: 2, r: 2, a: [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]] },
   'left': { c: 2, r: 2, a: [[0, 0, 2, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
   'bot': { c: 2, r: 2, a: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 1, 2]] },
+  'custom': { get c() { return st.gc; }, get r() { return st.gr; }, get a() { return st.cells; } }, // a layout edited by hand: panels added below or expanded
   'grid': { grid: true, get c() { return Math.max(1, Math.min(st.gcols, st.gridN)); }, get r() { return Math.ceil(st.gridN / Math.max(1, Math.min(st.gcols, st.gridN))); }, get a() { const c2 = this.c; return Array.from({ length: st.gridN }, (_, i) => [Math.floor(i / c2), i % c2, 1, 1]); } }, // equal panels, any count
   'free': { c: 1, r: 1, free: true, get a() { return st.free.map(() => [0, 0, 1, 1]); } } // panels placed by hand
 };
@@ -66,7 +67,7 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', lib: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', lib: [], gc: 2, gr: 2, cells: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
@@ -380,7 +381,7 @@ function textLines(ctx, x, y, w, n, k, seed) { // grey bars standing in for body
 }
 let rulerAt = null; // pointer position in figure mm, marked on the rulers
 function drawRulers() {
-  placeSel();
+  placeSel(); if (!$('hovui').hidden && hovI >= 0) { const i = hovI; hovI = -1; showHover(i); }
   if (!st.rulers) return;
   const dpr = window.devicePixelRatio || 1, W = parseFloat(cv.style.width), H = parseFloat(cv.style.height), T = 20, css = getComputedStyle(document.documentElement);
   const ink = getComputedStyle($('pxs')).color || '#5b6772', bgc = getComputedStyle(document.querySelector('.proof')).backgroundColor || '#fff';
@@ -500,7 +501,7 @@ function renderControls() {
   const kb = d => Math.round((Math.round(st.w / 25.4 * d) * Math.round(st.h / 25.4 * d) * 3 + 180) / 1024).toLocaleString('en');
   $('dpi').innerHTML = [[300, 'photos'], [600, 'combination'], [1200, 'line art']].map(([d, use]) => `<option value="${d}"${d === st.dpi ? ' selected' : ''}>${d} dpi · ${use} (TIFF ${kb(d)} KB)</option>`).join('');
   sizeCheck();
-  $('lays').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => id === 'grid' ? `<button data-lay="grid" aria-pressed="${st.layout === 'grid'}" aria-label="Grid of equal panels" title="Grid of equal panels: any number, same size (e.g. microscopy conditions)">${GRIDICON}</button>` : id === 'free' ? `<button data-lay="free" aria-pressed="${isFree()}" aria-label="Free layout" title="Free layout: place panels by hand">${FREEICON}</button>` : `<button data-lay="${id}" aria-pressed="${id === st.layout}" aria-label="Layout with ${L.a.length} panels">${layIcon(L)}</button>`).join('');
+  $('lays').innerHTML = Object.entries(LAYOUTS).filter(([id]) => id !== 'custom' || st.layout === 'custom').map(([id, L]) => id === 'custom' ? `<button data-lay="custom" aria-pressed="true" aria-label="Your edited layout" title="Your edited layout">${layIcon(L)}</button>` : id === 'grid' ? `<button data-lay="grid" aria-pressed="${st.layout === 'grid'}" aria-label="Grid of equal panels" title="Grid of equal panels: any number, same size (e.g. microscopy conditions)">${GRIDICON}</button>` : id === 'free' ? `<button data-lay="free" aria-pressed="${isFree()}" aria-label="Free layout" title="Free layout: place panels by hand">${FREEICON}</button>` : `<button data-lay="${id}" aria-pressed="${id === st.layout}" aria-label="Layout with ${L.a.length} panels">${layIcon(L)}</button>`).join('');
   $('freehint').style.display = isFree() ? '' : 'none';
   $('gridopts').style.display = st.layout === 'grid' ? '' : 'none'; $('gridn').value = st.gridN; $('gcols').value = st.gcols;
   segBtns('gaspect', [['auto', 'Like the images'], ['1', '1:1'], ['1.333', '4:3'], ['0.75', '3:4'], ['1.778', '16:9']], st.gaspect, 'gaspect');
@@ -589,7 +590,7 @@ function renderSel() {
   const pos = f ? `<span class="px">x ${f.x.toFixed(1)} · y ${f.y.toFixed(1)} · ${f.w.toFixed(1)} × ${f.h.toFixed(1)} mm</span>` : '';
   const B = (id, ic, label) => `<button class="ibtn" id="${id}" title="${label}" aria-label="${label}">${PICON[ic]}</button>`;
   $('sel').innerHTML = `<div class="main">${has ? B('rep', 'rep', 'Replace image') : B('rep', 'add', 'Add image')}${has ? B('zoomb', 'crop', 'Crop / zoom') + B('bgr', 'bg', 'Remove background') : ''}${isFree() ? B('delp', 'del', 'Delete panel') : has ? B('rem', 'del', 'Remove image') : ''}<button class="ibtn" id="selmore" aria-expanded="${selMore}" title="More" aria-label="More">${PICON.more}</button></div>`
-    + (selMore ? `<div class="more"><b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}">${st.gfront[selected] ? 'Grid in front' : 'Grid behind'}</button>${isFree() ? alignBar() : ''}<button class="btn" id="desel">Done</button></div>` : '');
+    + (selMore ? `<div class="more"><b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}">${st.gfront[selected] ? 'Grid in front' : 'Grid behind'}</button>${gridLike() && (LAYOUTS[st.layout].a[selected][2] > 1 || LAYOUTS[st.layout].a[selected][3] > 1) ? '<button class="btn" id="splitc">Split</button>' : ''}${isFree() ? alignBar() : ''}<button class="btn" id="desel">Done</button></div>` : '');
   placeSel();
 }
 function placeSel() { // keep the floating bar just above the selected panel
@@ -1004,6 +1005,7 @@ function dragOverlay(ctx, kk) { // drawn on the preview only, never exported
   ctx.restore();
 }
 cv.addEventListener('pointerdown', e => {
+  $('hovui').hidden = true; hovI = -1;
   if (bgE && bgE.picking) { e.stopImmediatePropagation(); pickBg(e); down = -1; return; }
   const ed = edgeAt(mm(e));
   if (ed) { drag = ed; cv.setPointerCapture(e.pointerId); down = -1; return; }
@@ -1018,7 +1020,7 @@ cv.addEventListener('pointerdown', e => {
     if (selected !== down) { selected = down; renderSel(); draw(); }
   }
 });
-cv.addEventListener('pointerleave', () => { $('loupe').style.display = 'none'; if (rulerAt) { rulerAt = null; drawRulers(); } });
+cv.addEventListener('pointerleave', () => { hideHoverSoon(); $('loupe').style.display = 'none'; if (rulerAt) { rulerAt = null; drawRulers(); } });
 cv.addEventListener('pointermove', e => {
   const p = mm(e);
   if (zdrag) { const z = st.zoom[zoomE.i], r = zdrag.r; z.x = Math.min(1, Math.max(0, zdrag.z.x - (p.x - zdrag.p.x) / r.w * r.sw / zdrag.nat[0])); z.y = Math.min(1, Math.max(0, zdrag.z.y - (p.y - zdrag.p.y) / r.h * r.sh / zdrag.nat[1])); draw(); return; }
@@ -1047,6 +1049,7 @@ cv.addEventListener('pointermove', e => {
     if (!st.imgs[down]) return; moved = true; cv.style.cursor = 'grabbing';
     ghost = { from: down, over: hit(e), x: p.x, y: p.y }; draw(); return;
   }
+  if (down < 0) showHover(hit(e));
   if (down < 0) {
     const ed = edgeAt(p); let c = ed ? (ed.side === 'l' || ed.side === 'r' ? 'ew-resize' : 'ns-resize') : '';
     if (!c && isFree()) { const i = hit(e); if (i >= 0) { const a = areas()[i], hs = 12 / (k * org.s); c = p.x > a.x + a.w - hs && p.y > a.y + a.h - hs ? 'nwse-resize' : 'move'; } }
@@ -1080,6 +1083,7 @@ $('sel').addEventListener('click', e => {
   if (id === 'rem') { const gone = st.imgs[selected], i = selected; st.imgs[selected] = null; update(); say('Image removed.'); undoBtn(() => { st.imgs[i] = gone; update(); say('Image restored.'); }); }
   if (id === 'delp') { const i = selected, keep = [st.imgs[i], st.caps[i], st.pbg[i], st.free[i]]; [st.imgs, st.caps, st.pbg, st.free].forEach(a => a.splice(i, 1)); selected = -1; update(); say('Panel deleted.'); undoBtn(() => { [st.imgs, st.caps, st.pbg, st.free].forEach((a, j) => a.splice(i, 0, keep[j])); update(); say('Panel restored.'); }); }
   if (e.target.closest('#gfr')) { st.gfront[selected] = !st.gfront[selected]; if (!st.grid) st.grid = true; update(); say(st.gfront[selected] ? 'Grid drawn over this panel.' : 'Grid behind this panel.'); }
+  if (id === 'splitc') { splitCell(selected); return; }
   if (e.target.closest('#selmore')) { selMore = !selMore; renderSel(); return; }
   if (id === 'desel') { selected = -1; renderSel(); draw(); }
 });
@@ -1125,6 +1129,86 @@ function dropZone(e) {
   return { i, zone: d[side] < 0.3 ? side : 'replace' };
 }
 const ARRS = () => [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom];
+// ---- Editing a grid layout by hand: add a panel below, expand into a neighbour, split back ----
+const gridLike = () => !isFree() && LAYOUTS[st.layout] && LAYOUTS[st.layout].a.length > 0;
+function toCustom() {
+  if (st.layout === 'custom') return; const L = LAYOUTS[st.layout];
+  st.gc = L.c; st.gr = L.r; st.cells = L.a.map(x => [...x]); st.layout = 'custom';
+}
+function normalizeCells() { // reading order, empty rows dropped, panel data follows its cell
+  const n = st.cells.length; ARRS().forEach(a => { while (a.length < n) a.push(null); });
+  const used = new Set(); st.cells.forEach(([r, , rs]) => { for (let q = r; q < r + rs; q++) used.add(q); });
+  const keep = [...Array(st.gr).keys()].filter(q => used.has(q)), map = new Map(keep.map((q, i) => [q, i]));
+  st.cells = st.cells.map(([r, c2, rs, cs]) => { const r0 = map.get(r); let rs2 = 0; for (let q = r; q < r + rs; q++) if (map.has(q)) rs2++; return [r0, c2, rs2, cs]; });
+  st.gr = keep.length;
+  const perm = st.cells.map((_, i) => i).sort((a, b) => st.cells[a][0] - st.cells[b][0] || st.cells[a][1] - st.cells[b][1]);
+  st.cells = perm.map(i => st.cells[i]);
+  ARRS().forEach(a => { const copy = a.slice(); perm.forEach((from, to) => { a[to] = copy[from] ?? null; }); a.length = Math.max(a.length, perm.length); });
+  return perm;
+}
+function cellRowH() { const m = margin(); return (st.h - 2 * m - figCapH() - st.gap * (st.gr - 1)) / st.gr; }
+function addBelow(i, full) {
+  toCustom(); const rowH = cellRowH(), [r, c2, rs, cs] = st.cells[i], at = r + rs;
+  st.cells = st.cells.map(([R, C, RS, CS]) => R >= at ? [R + 1, C, RS, CS] : [R, C, RS, CS]);
+  st.gr += 1; st.cells.push([at, full ? 0 : c2, 1, full ? st.gc : cs]);
+  ARRS().forEach(a => { while (a.length < st.cells.length - 1) a.push(null); a.splice(st.cells.length - 1, 0, null); });
+  const newIdx = st.cells.length - 1; const perm = normalizeCells();
+  st.h = Math.round(st.h + rowH + st.gap); selected = perm.indexOf(newIdx);
+  update(); say(`New ${full ? 'full-width ' : ''}panel ${labelText(selected) || selected + 1} added below; the figure grew to ${st.h} mm. Drop an image on it.`);
+}
+function expandTarget(i, dir) { // the rectangle panel i would cover, or why it cannot
+  const [r, c2, rs, cs] = LAYOUTS[st.layout].a[i], L = LAYOUTS[st.layout];
+  const u = { up: [r - 1, c2, rs + 1, cs], down: [r, c2, rs + 1, cs], left: [r, c2 - 1, rs, cs + 1], right: [r, c2, rs, cs + 1] }[dir];
+  if (u[0] < 0 || u[1] < 0 || u[0] + u[2] > L.r || u[1] + u[3] > L.c) return null;
+  const inside = [], A = L.a;
+  for (let q = 0; q < A.length; q++) { if (q === i) continue; const [R, C, RS, CS] = A[q];
+    const overlap = R < u[0] + u[2] && R + RS > u[0] && C < u[1] + u[3] && C + CS > u[1]; if (!overlap) continue;
+    const within = R >= u[0] && R + RS <= u[0] + u[2] && C >= u[1] && C + CS <= u[1] + u[3]; if (!within) return null; inside.push(q); }
+  return { u, inside };
+}
+function expandPanel(i, dir) {
+  const T = expandTarget(i, dir); if (!T) return; toCustom();
+  const gone = T.inside.map(q => ({ q, src: st.imgs[q], name: `panel ${labelText(q) || q + 1}` }));
+  gone.forEach(g => { if (g.src) addLib([{ src: g.src, name: g.name }]); });
+  st.cells[i] = T.u; const drop = new Set(T.inside);
+  const keepIdx = st.cells.map((_, q) => q).filter(q => !drop.has(q));
+  const nBefore = st.cells.length; st.cells = keepIdx.map(q => st.cells[q]); ARRS().forEach(a => { const copy = a.slice(); a.length = 0; keepIdx.forEach(q => a.push(copy[q] ?? null)); copy.slice(nBefore).forEach(v => a.push(v)); });
+  const perm = normalizeCells(); selected = perm.indexOf(keepIdx.indexOf(i));
+  update(); say(`Panel expanded${gone.some(g => g.src) ? '; the image it covered is in the tray' : ''}. Use ⋯ › Split to undo, or Ctrl+Z.`);
+}
+function splitCell(i) {
+  toCustom(); const [r, c2, rs, cs] = st.cells[i]; if (rs === 1 && cs === 1) return;
+  st.cells[i] = [r, c2, 1, 1];
+  for (let R = r; R < r + rs; R++) for (let C = c2; C < c2 + cs; C++) if (!(R === r && C === c2)) { st.cells.push([R, C, 1, 1]); ARRS().forEach(a => { while (a.length < st.cells.length - 1) a.push(null); a.splice(st.cells.length - 1, 0, null); }); }
+  const perm = normalizeCells(); selected = perm.indexOf(i); update(); say('Panel split back into single cells.');
+}
+// hover bubbles
+let hovI = -1, hovT = null;
+function showHover(i) {
+  const el = $('hovui');
+  if (i < 0 || !gridLike() || fdrag || ghost || zoomE || (bgE && bgE.picking) || loupeOn || dropHint) { el.hidden = true; hovI = -1; return; }
+  if (i === hovI && !el.hidden) return; hovI = i;
+  const a = areas()[i], sr = $('stage').getBoundingClientRect(), cr = cv.getBoundingClientRect();
+  const X = v => cr.left - sr.left + (org.x + v * org.s) * k, Y = v => cr.top - sr.top + (org.y + v * org.s) * k;
+  const cx = X(a.x + a.w / 2), cy = Y(a.y + a.h / 2);
+  const arrows = { up: [cx, Y(a.y) + 14, '↑'], down: [cx, Y(a.y + a.h) - 44, '↓'], left: [X(a.x) + 16, cy, '←'], right: [X(a.x + a.w) - 16, cy, '→'] };
+  let html = `<button class="hb plus" style="left:${cx}px;top:${Y(a.y + a.h) + 2}px" data-hv="plus" title="Add a panel below" aria-label="Add a panel below">+</button>`;
+  Object.entries(arrows).forEach(([d, [x, y, ch]]) => { if (expandTarget(i, d)) html += `<button class="hb arr" style="left:${x}px;top:${y}px" data-hv="${d}" title="Expand ${d === 'up' ? 'upwards' : d === 'down' ? 'downwards' : d === 'left' ? 'to the left' : 'to the right'} into the next cell" aria-label="Expand ${d}">${ch}</button>`; });
+  el.innerHTML = html; el.hidden = false;
+}
+function hideHoverSoon() { clearTimeout(hovT); hovT = setTimeout(() => { if (!$('hovui').matches(':hover')) { $('hovui').hidden = true; $('hovmenu').hidden = true; hovI = -1; } }, 250); }
+$('hovui').addEventListener('click', e => {
+  const b = e.target.closest('[data-hv]'); if (!b || hovI < 0) return; const i = hovI, v = b.dataset.hv;
+  if (v === 'plus') {
+    const cs = LAYOUTS[st.layout].a[i][3], L = LAYOUTS[st.layout];
+    if (cs >= L.c) { addBelow(i, true); $('hovui').hidden = true; hovI = -1; return; }
+    const m = $('hovmenu'); m.innerHTML = `<button data-add="one">Below, same width as ${esc(labelText(i) || i + 1)}</button><button data-add="full">Below, full width</button>`;
+    m.style.left = b.style.left; m.style.top = (parseFloat(b.style.top) + 34) + 'px'; m.hidden = false; m.dataset.i = i; return;
+  }
+  $('hovui').hidden = true; hovI = -1; expandPanel(i, v);
+});
+$('hovmenu').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b) return; const i = +$('hovmenu').dataset.i; $('hovmenu').hidden = true; $('hovui').hidden = true; hovI = -1; addBelow(i, b.dataset.add === 'full'); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#hovmenu') && !e.target.closest('#hovui')) $('hovmenu').hidden = true; });
 function toFree() { if (isFree()) return false; st.free = areas().map(a => ({ x: +a.x.toFixed(2), y: +a.y.toFixed(2), w: +a.w.toFixed(2), h: +a.h.toFixed(2) })); st.layout = 'free'; selected = -1; return true; }
 function splitPanel(i, side, src) { // shrink panel i to half and put the new image in the freed half
   const converted = toFree(), n = st.free.length; ARRS().forEach(a => { while (a.length < n) a.push(null); });
