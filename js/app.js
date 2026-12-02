@@ -67,7 +67,7 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', lib: [], gc: 2, gr: 2, cells: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', ann: [], bgok: [], lib: [], gc: 2, gr: 2, cells: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
@@ -318,6 +318,43 @@ function frame(ctx, x, y, w, h, k, preview) {
   } else { ctx.lineWidth = lw; shapePath(ctx, x + lw / 2, y + lw / 2, w - lw, h - lw, st.shape, rad); ctx.stroke(); }
   ctx.restore();
 }
+// ---- Annotations on a panel: scale bar, arrows, text, insets (positions are fractions of the shown image) ----
+function annOf(i) { if (!st.ann[i]) st.ann[i] = { scale: null, items: [] }; return st.ann[i]; }
+function umPerPx(sb, im) { return sb.mode === 'px' ? sb.val : sb.val / im.naturalWidth; } // µm per image pixel
+function drawAnn(ctx, i, r, k, im, preview) {
+  const A = st.ann[i]; if (!A || !im) return; const P = (fx, fy) => [(r.x + fx * r.w) * k, (r.y + fy * r.h) * k];
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x * k, r.y * k, r.w * k, r.h * k); ctx.clip();
+  const font = (pt, b) => `${b ? 'bold ' : ''}${pt * PT * k}px ${(FONTS[st.lfont] || FONTS.arial)[1]}`;
+  for (const it of A.items) {
+    if (it.t === 'inset') {
+      const sx = r.sx + it.sx * r.sw, sy = r.sy + it.sy * r.sh, sw = it.sw * r.sw, sh = it.sh * r.sh;
+      const w = it.size * r.w, hgt = w * (it.sh * r.h) / (it.sw * r.w), pad = 1;
+      const x = it.corner.includes('r') ? r.x + r.w - w - pad : r.x + pad, y = it.corner.includes('b') ? r.y + r.h - hgt - pad : r.y + pad;
+      ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, sx, sy, sw, sh, x * k, y * k, w * k, hgt * k);
+      ctx.strokeStyle = it.col; ctx.lineWidth = Math.max(0.35 * k, preview ? 1 : 0);
+      ctx.strokeRect(x * k, y * k, w * k, hgt * k); const [ox, oy] = P(it.sx, it.sy); ctx.strokeRect(ox, oy, it.sw * r.w * k, it.sh * r.h * k);
+    }
+  }
+  for (const it of A.items) {
+    if (it.t === 'arrow') {
+      const [tx, ty] = P(it.x, it.y), a = it.ang * Math.PI / 180, L = it.len * k, hw = 1.1 * k, hl = 1.8 * k;
+      const bx = tx - Math.cos(a) * L, by = ty - Math.sin(a) * L, nx = tx - Math.cos(a) * hl, ny = ty - Math.sin(a) * hl;
+      ctx.strokeStyle = ctx.fillStyle = it.col; ctx.lineWidth = 0.45 * k; ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(nx, ny); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(nx + Math.sin(a) * hw, ny - Math.cos(a) * hw); ctx.lineTo(nx - Math.sin(a) * hw, ny + Math.cos(a) * hw); ctx.closePath(); ctx.fill();
+    }
+    if (it.t === 'text') { const [x, y] = P(it.x, it.y); ctx.fillStyle = it.col; ctx.font = font(it.size, it.bold); ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillText(it.text, x, y); }
+  }
+  const sb = A.scale;
+  if (sb && sb.on && sb.val > 0 && sb.len > 0) {
+    const barMm = sb.len / umPerPx(sb, im) * (r.w / r.sw), th = 0.8, pad = 1.6, lab = sb.label ? `${sb.len} µm` : '';
+    const x = sb.pos.includes('r') ? r.x + r.w - pad - barMm : r.x + pad, y = sb.pos.includes('b') ? r.y + r.h - pad - th : r.y + pad + (lab ? sb.size * PT * 1.15 : 0);
+    ctx.fillStyle = sb.col; ctx.fillRect(x * k, y * k, barMm * k, th * k);
+    if (lab) { ctx.font = font(sb.size, true); ctx.textAlign = 'center'; ctx.textBaseline = sb.pos.includes('b') ? 'bottom' : 'top'; ctx.fillText(lab, (x + barMm / 2) * k, sb.pos.includes('b') ? (y - 0.5) * k : (y - sb.size * PT * 1.15) * k); ctx.textAlign = 'left'; }
+  }
+  if (preview && annE && annE.i === i && annE.sel != null) { const it = A.items[annE.sel]; if (it && it.t !== 'inset') { const [x, y] = P(it.x, it.y); ctx.strokeStyle = '#d6336c'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.strokeRect(x - 7, y - 7, 14, 14); ctx.setLineDash([]); } }
+  ctx.restore();
+}
 function paint(ctx, k, preview) { // k = pixels per mm
   const W = st.w * k, H = st.h * k;
   ctx.fillStyle = st.bg; ctx.fillRect(0, 0, W, H);
@@ -340,6 +377,7 @@ function paint(ctx, k, preview) { // k = pixels per mm
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(im, r.sx, r.sy, r.sw, r.sh, r.x * k, r.y * k, r.w * k, r.h * k);
       ctx.restore();
+      drawAnn(ctx, i, r, k, im, preview);
       if (st.border !== 'none' && st.bscope !== 'all') { const f = imgFrame(r); frame(ctx, f.x * k, f.y * k, f.w * k, f.h * k, k, preview); }
     } else if (preview) {
       ctx.fillStyle = '#f3f5f7'; ctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
@@ -580,7 +618,7 @@ const PI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg
 const PICON = {
   rep: PI('<path d="M4 7h11l-3-3M20 17H9l3 3"/>'), add: PI('<path d="M12 5v14M5 12h14"/>'),
   crop: PI('<path d="M7 3v14h14M3 7h14v14"/>'), bg: PI('<path d="m15 4 5 5-9 9H6v-5z"/><path d="M4 20h16"/>'),
-  del: PI('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'), more: PI('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')
+  del: PI('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'), ann: PI('<path d="M4 20h6M4 17h2"/><path d="M20 4 11 13M20 4h-5M20 4v5"/>'), more: PI('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')
 };
 let selMore = false;
 function renderSel() {
@@ -589,7 +627,7 @@ function renderSel() {
   const t = labelText(selected) || `${selected + 1}`, f = isFree() && st.free[selected], has = !!st.imgs[selected];
   const pos = f ? `<span class="px">x ${f.x.toFixed(1)} · y ${f.y.toFixed(1)} · ${f.w.toFixed(1)} × ${f.h.toFixed(1)} mm</span>` : '';
   const B = (id, ic, label) => `<button class="ibtn" id="${id}" title="${label}" aria-label="${label}">${PICON[ic]}</button>`;
-  $('sel').innerHTML = `<div class="main">${has ? B('rep', 'rep', 'Replace image') : B('rep', 'add', 'Add image')}${has ? B('zoomb', 'crop', 'Crop / zoom') + B('bgr', 'bg', 'Remove background') : ''}${isFree() ? B('delp', 'del', 'Delete panel') : has ? B('rem', 'del', 'Remove image') : ''}<button class="ibtn" id="selmore" aria-expanded="${selMore}" title="More" aria-label="More">${PICON.more}</button></div>`
+  $('sel').innerHTML = `<div class="main">${has ? B('rep', 'rep', 'Replace image') : B('rep', 'add', 'Add image')}${has ? B('annb', 'ann', 'Annotate: scale bar, arrows, text, inset') + B('zoomb', 'crop', 'Crop / zoom') + B('bgr', 'bg', 'Remove background') : ''}${isFree() ? B('delp', 'del', 'Delete panel') : has ? B('rem', 'del', 'Remove image') : ''}<button class="ibtn" id="selmore" aria-expanded="${selMore}" title="More" aria-label="More">${PICON.more}</button></div>`
     + (selMore ? `<div class="more"><b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}">${st.gfront[selected] ? 'Grid in front' : 'Grid behind'}</button>${gridLike() && (LAYOUTS[st.layout].a[selected][2] > 1 || LAYOUTS[st.layout].a[selected][3] > 1) ? '<button class="btn" id="splitc">Split</button>' : ''}${isFree() ? alignBar() : ''}<button class="btn" id="desel">Done</button></div>` : '');
   placeSel();
 }
@@ -602,6 +640,78 @@ function placeSel() { // keep the floating bar just above the selected panel
   el.style.left = left + 'px'; el.style.top = top + 'px';
 }
 function update() { renderControls(); renderTray(); draw(); save(); }
+// ---- Annotation editor ----
+let annE = null; // {i, mode: null|'arrow'|'text'|'inset', sel, drag}
+const ANNCOLS = [['#ffffff', 'White'], ['#000000', 'Black'], ['#ffd400', 'Yellow'], ['#e4002b', 'Red'], ['#00c3ff', 'Cyan']];
+function openAnn(i) {
+  if (bgE) closeBgEdit(true); if (zoomE) closeZoom(true);
+  const A = annOf(i); if (!A.scale) A.scale = { on: false, mode: 'width', val: 0, len: 50, pos: 'br', col: '#ffffff', label: true, size: 7 };
+  annE = { i, mode: null, sel: null }; $('annedit').hidden = false; renderAnn(); draw();
+}
+function closeAnn() { if (!annE) return; annE = null; $('annedit').hidden = true; $('annedit').innerHTML = ''; cv.style.cursor = ''; update(); }
+function renderAnn() {
+  const E = annE; if (!E) return; const A = annOf(E.i), sb = A.scale, it = E.sel != null ? A.items[E.sel] : null;
+  const cols = (cur, attr) => ANNCOLS.map(([v, n]) => `<button class="sw2" ${attr}="${v}" style="background:${v}" title="${n}" aria-label="${n}" aria-pressed="${cur === v}"></button>`).join('');
+  $('annedit').innerHTML = `<div class="row"><b>Annotate · panel ${esc(labelText(E.i) || E.i + 1)}</b><span class="hint" style="flex:1 1 220px">${E.mode === 'inset' ? 'Drag a box over the region to magnify.' : E.mode ? `Click on the image to place the ${E.mode}.` : 'Drag an arrow or text on the figure to move it.'}</span><button class="btn main" id="annok">Done</button></div>
+  <div class="annsec"><h4 class="sub"><label><input type="checkbox" id="sbon"${sb.on ? ' checked' : ''}> Scale bar</label></h4>
+    <div class="row"><select id="sbmode" style="width:auto"><option value="width"${sb.mode === 'width' ? ' selected' : ''}>Image width is</option><option value="px"${sb.mode === 'px' ? ' selected' : ''}>Pixel size is</option></select><input type="number" id="sbval" min="0" step="any" value="${sb.val || ''}" placeholder="${sb.mode === 'px' ? '0.32' : '400'}" style="width:90px"><span class="unit">${sb.mode === 'px' ? 'µm / px' : 'µm'}</span></div>
+    <div class="row"><span class="unit">Bar</span><input type="number" id="sblen" min="0" step="any" value="${sb.len}" style="width:80px"><span class="unit">µm</span><select id="sbpos" style="width:auto">${[['br', 'Bottom right'], ['bl', 'Bottom left'], ['tr', 'Top right'], ['tl', 'Top left']].map(([v, l]) => `<option value="${v}"${sb.pos === v ? ' selected' : ''}>${l}</option>`).join('')}</select><label class="unit"><input type="checkbox" id="sblab"${sb.label ? ' checked' : ''}> label</label></div>
+    <div class="row">${cols(sb.col, 'data-sbcol')}</div>
+    <p class="hint">Take the calibration from the microscope metadata (in Fiji: Image › Properties).</p></div>
+  <div class="annsec"><h4 class="sub">Add</h4><div class="row"><button class="btn${E.mode === 'arrow' ? ' on' : ''}" data-addann="arrow">→ Arrow</button><button class="btn${E.mode === 'text' ? ' on' : ''}" data-addann="text">T Text</button><button class="btn${E.mode === 'inset' ? ' on' : ''}" data-addann="inset">⧉ Inset</button></div>
+    ${A.items.length ? `<div class="annlist">${A.items.map((x, q) => `<button class="chip2${E.sel === q ? ' on' : ''}" data-annsel="${q}">${x.t === 'arrow' ? '→ arrow' : x.t === 'text' ? 'T ' + esc(x.text.slice(0, 12)) : '⧉ inset'}</button>`).join('')}</div>` : ''}
+    ${it ? `<div class="row annprops">${it.t === 'arrow' ? `<span class="unit">Points</span>${[['↖', 225], ['↑', 270], ['↗', 315], ['←', 180], ['→', 0], ['↙', 135], ['↓', 90], ['↘', 45]].map(([s2, a]) => `<button class="btn dirb${it.ang === a ? ' on' : ''}" data-ang="${a}">${s2}</button>`).join('')}<span class="unit">length</span><input type="number" id="alen" min="2" max="30" step="0.5" value="${it.len}" style="width:70px"><span class="unit">mm</span>` : ''}${it.t === 'text' ? `<input type="text" id="atext" value="${esc(it.text)}" maxlength="40" style="flex:1 1 140px"><input type="number" id="asize" min="5" max="24" step="0.5" value="${it.size}" style="width:70px"><span class="unit">pt</span><button class="btn${it.bold ? ' on' : ''}" id="abold"><b>B</b></button>` : ''}${it.t === 'inset' ? `<select id="icorner" style="width:auto">${[['tr', 'Top right'], ['tl', 'Top left'], ['br', 'Bottom right'], ['bl', 'Bottom left']].map(([v, l]) => `<option value="${v}"${it.corner === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="unit">size</span><input type="range" id="isize" min="20" max="60" step="1" value="${Math.round(it.size * 100)}" style="width:120px">` : ''}<span class="row" style="gap:4px">${cols(it.col, 'data-itcol')}</span><button class="btn" id="adel">Delete</button></div>` : ''}</div>`;
+  cv.style.cursor = E.mode ? 'crosshair' : '';
+}
+function annPoint(e) { // pointer → fractions of panel annE.i's shown image, or null
+  const a = areas()[annE.i], im = img(st.imgs[annE.i]); if (!a || !ready(im)) return null;
+  const r = fitRect(imgBox(a, annE.i), im, annE.i), p = mm(e), fx = (p.x - r.x) / r.w, fy = (p.y - r.y) / r.h;
+  return fx >= -0.02 && fx <= 1.02 && fy >= -0.02 && fy <= 1.02 ? { fx: Math.min(1, Math.max(0, fx)), fy: Math.min(1, Math.max(0, fy)), r } : null;
+}
+function annHit(pt) { const A = annOf(annE.i); for (let q = A.items.length - 1; q >= 0; q--) { const it = A.items[q]; if (it.t === 'inset') continue; if (Math.hypot((it.x - pt.fx) * pt.r.w, (it.y - pt.fy) * pt.r.h) < 4) return q; } return -1; }
+let annDrag = null;
+function annDown(e) {
+  const pt = annPoint(e); if (!pt) return false; const A = annOf(annE.i), dark = '#ffffff';
+  if (annE.mode === 'arrow') { A.items.push({ t: 'arrow', x: pt.fx, y: pt.fy, ang: 45, len: 6, col: dark }); annE.sel = A.items.length - 1; annE.mode = null; }
+  else if (annE.mode === 'text') { A.items.push({ t: 'text', x: pt.fx, y: pt.fy, text: 'Label', size: 7, bold: true, col: dark }); annE.sel = A.items.length - 1; annE.mode = null; }
+  else if (annE.mode === 'inset') { annDrag = { inset: true, x0: pt.fx, y0: pt.fy }; A.items.push({ t: 'inset', sx: pt.fx, sy: pt.fy, sw: 0.01, sh: 0.01, corner: 'tr', size: 0.38, col: '#ffffff' }); annE.sel = A.items.length - 1; }
+  else { const q = annHit(pt); if (q < 0) return true; annE.sel = q; annDrag = { q, dx: A.items[q].x - pt.fx, dy: A.items[q].y - pt.fy }; }
+  renderAnn(); draw(); save(); return true;
+}
+function annMove(e) {
+  if (!annDrag) return; const pt = annPoint(e); if (!pt) return; const A = annOf(annE.i);
+  if (annDrag.inset) { const it = A.items[annE.sel]; it.sx = Math.min(annDrag.x0, pt.fx); it.sy = Math.min(annDrag.y0, pt.fy); it.sw = Math.max(0.02, Math.abs(pt.fx - annDrag.x0)); it.sh = Math.max(0.02, Math.abs(pt.fy - annDrag.y0)); }
+  else { const it = A.items[annDrag.q]; it.x = Math.min(1, Math.max(0, pt.fx + annDrag.dx)); it.y = Math.min(1, Math.max(0, pt.fy + annDrag.dy)); }
+  draw();
+}
+function annUp() { if (!annDrag) return; if (annDrag.inset) annE.mode = null; annDrag = null; renderAnn(); save(); }
+$('annedit').addEventListener('click', e => {
+  const E = annE; if (!E) return; const A = annOf(E.i), b = e.target.closest('button'); if (!b) return; const it = E.sel != null ? A.items[E.sel] : null;
+  if (b.id === 'annok') { closeAnn(); return; }
+  if (b.dataset.addann) { E.mode = E.mode === b.dataset.addann ? null : b.dataset.addann; E.sel = null; }
+  if (b.dataset.annsel != null) { E.sel = +b.dataset.annsel; E.mode = null; }
+  if (b.dataset.sbcol) A.scale.col = b.dataset.sbcol;
+  if (b.dataset.itcol && it) it.col = b.dataset.itcol;
+  if (b.dataset.ang && it) it.ang = +b.dataset.ang;
+  if (b.id === 'abold' && it) it.bold = !it.bold;
+  if (b.id === 'adel' && it) { A.items.splice(E.sel, 1); E.sel = null; }
+  renderAnn(); draw(); save();
+});
+$('annedit').addEventListener('input', e => {
+  const E = annE; if (!E) return; const A = annOf(E.i), sb = A.scale, it = E.sel != null ? A.items[E.sel] : null, v = e.target.value, id = e.target.id;
+  if (id === 'sbval') sb.val = parseFloat(v) || 0; if (id === 'sblen') sb.len = parseFloat(v) || 0;
+  if (id === 'atext' && it) it.text = v; if (id === 'asize' && it) it.size = parseFloat(v) || 7; if (id === 'alen' && it) it.len = parseFloat(v) || 6;
+  if (id === 'isize' && it) it.size = +v / 100;
+  draw(); save();
+});
+$('annedit').addEventListener('change', e => {
+  const E = annE; if (!E) return; const A = annOf(E.i), sb = A.scale, it = E.sel != null ? A.items[E.sel] : null, id = e.target.id;
+  if (id === 'sbon') { sb.on = e.target.checked; if (sb.on && !sb.val) say('Enter the image width (or pixel size) in µm so the bar has the right length.'); }
+  if (id === 'sbmode') { sb.mode = e.target.value; sb.val = 0; } if (id === 'sbpos') sb.pos = e.target.value; if (id === 'sblab') sb.label = e.target.checked;
+  if (id === 'icorner' && it) it.corner = e.target.value;
+  if (['sbon', 'sbmode', 'sbpos', 'sblab', 'icorner'].includes(id)) renderAnn();
+  draw(); save(); qcSoon();
+});
 // ---- Crop / zoom inside a panel ----
 let zoomE = null; // {i}
 function openZoom(i) {
@@ -609,6 +719,7 @@ function openZoom(i) {
   zoomE = { i, start: st.zoom[i] ? { ...st.zoom[i] } : null }; if (!st.zoom[i]) st.zoom[i] = { s: 1, x: 0.5, y: 0.5 };
   const el = $('zoomedit'); el.hidden = false;
   el.innerHTML = `<div class="row"><b>Crop / zoom · panel ${esc(labelText(i) || i + 1)}</b><span class="hint" style="flex:1 1 200px">Drag the image on the figure to choose the part to show.</span></div>
+    <p class="hint">For experimental images, keep the uncropped originals: many journals ask for them, and crops must not change what the image shows.</p>
     <div class="row"><span class="unit" style="min-width:6em">Zoom</span><input type="range" id="zs" min="100" max="500" step="5" value="${Math.round(st.zoom[i].s * 100)}" aria-label="Zoom"><span class="unit" id="zsv">${Math.round(st.zoom[i].s * 100)}%</span></div>
     <div class="row"><button class="btn main" id="zok">Done</button><button class="btn" id="zreset">Reset</button><button class="btn" id="zcancel">Cancel</button></div>`;
   cv.style.cursor = 'grab'; draw();
@@ -692,8 +803,9 @@ async function cutBackground(src, tol, mode, i, pick) { // pick: {color: '#rrggb
 let bgE = null; // background editor: {i, base, tol, mode}
 function openBgEdit(i) {
   bgE = { i, base: st.orig[i] || st.imgs[i], tol: 24, mode: 'edges', startImg: st.imgs[i], startOrig: st.orig[i] || null };
+  bgE.ack = isVector(bgE.base) || !!st.bgok[i];
   const el = $('bgedit'); el.hidden = false;
-  el.innerHTML = `<div class="row"><b>Remove background · panel ${esc(labelText(i) || i + 1)}</b><span class="hint" id="bginfo" style="flex:1 1 200px"></span></div>
+  el.innerHTML = (bgE.ack ? '' : `<div class="integrity" id="bgwarn"><b>Only for plots and diagrams.</b> Journals do not allow removing or changing parts of experimental images: micrographs, blots, gels, photos of samples (image-integrity rules of Nature, Cell Press, JBC and others). Doing so can lead to rejection or retraction.<label><input type="checkbox" id="bgack"> This image is a plot, chart or diagram, not experimental data</label></div>`) + `<div class="row"><b>Remove background · panel ${esc(labelText(i) || i + 1)}</b><span class="hint" id="bginfo" style="flex:1 1 200px"></span></div>
     <div class="row"><span class="unit" style="min-width:6em">Colour</span><input type="color" id="bgcol" value="#ffffff" aria-label="Colour to make transparent"><button class="btn" id="bgpickbtn" aria-pressed="false" title="Click a colour on the figure">🎯 Pick from image</button><button class="btn" id="bgauto" aria-pressed="true" title="Use the colour around the edges">Auto</button></div>
     <div class="row"><span class="unit" style="min-width:6em">Tolerance</span><input type="range" id="bgtol" min="0" max="120" step="1" value="${bgE.tol}" aria-label="Tolerance"><span class="unit" id="bgtolv">${bgE.tol}</span></div>
     <div class="row"><div class="seg" id="bgmode" style="flex:1 1 auto"></div></div>
@@ -703,7 +815,7 @@ function openBgEdit(i) {
 }
 let bgT = null;
 function runBg() {
-  clearTimeout(bgT); const E = bgE;
+  clearTimeout(bgT); const E = bgE; if (E && !E.ack) { $('bginfo').textContent = 'Confirm above that this is not an experimental image.'; return; }
   bgT = setTimeout(async () => {
     if (!E || E !== bgE) return; $('bginfo').textContent = 'Working…';
     try {
@@ -735,7 +847,8 @@ async function pickBg(e) { // sample the original image under the pointer
   E.picking = false; $('bgpickbtn').setAttribute('aria-pressed', 'false'); cv.style.cursor = '';
   if (E.mode === 'edges') E.mode = 'all'; syncBgPick(); bgModes(); runBg(); say(`Picked ${E.color}. Choose "Clicked area" to remove only that region.`);
 }
-$('bgedit').addEventListener('change', e => { if (e.target.id === 'bgcol' && bgE) { bgE.color = e.target.value; bgE.seed = null; if (bgE.mode === 'area') bgE.mode = 'all'; syncBgPick(); bgModes(); runBg(); } });
+$('bgedit').addEventListener('change', e => {
+  if (e.target.id === 'bgack' && bgE) { if (e.target.checked) { bgE.ack = true; st.bgok[bgE.i] = true; $('bgwarn').classList.add('ok'); runBg(); } return; } if (e.target.id === 'bgcol' && bgE) { bgE.color = e.target.value; bgE.seed = null; if (bgE.mode === 'area') bgE.mode = 'all'; syncBgPick(); bgModes(); runBg(); } });
 $('bgedit').addEventListener('input', e => { if (e.target.id === 'bgtol' && bgE) { bgE.tol = +e.target.value; $('bgtolv').textContent = bgE.tol; runBg(); } });
 $('bgedit').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !bgE) return;
@@ -768,8 +881,12 @@ function quality() { // findings about sharpness and legibility: [{lv: 'ok'|'war
   txt.forEach(([nm, pt]) => { const eff = pt * shrink; if (eff < 5) out.push({ lv: 'bad', t: `${nm}: ${eff.toFixed(1)} pt in print, below the 5 pt minimum most journals accept.`, d: shrink < 1 ? `The page preview reduces the figure to ${Math.round(shrink * 100)}%.` : '' }); else if (eff < 6) out.push({ lv: 'warn', t: `${nm}: ${eff.toFixed(1)} pt in print, readable but small (Nature asks 5–7 pt).` }); else out.push({ lv: 'ok', t: `${nm}: ${eff.toFixed(1)} pt in print.` }); });
   if (shrink < 1) out.push({ lv: 'warn', t: `In this page view the figure is printed at ${Math.round(shrink * 100)}%: text and lines inside your plots shrink too.`, d: 'Make the plots for the final column width, or use "Fit width to one column".' });
   if (st.border !== 'none' && st.bw * shrink < 0.25) out.push({ lv: 'warn', t: `Border ${(st.bw * shrink).toFixed(2)} pt: thinner than 0.25 pt may vanish in print.` });
+  A.forEach((_, i) => { if (!st.imgs[i]) return;
+    if (st.orig[i]) out.push({ lv: 'warn', t: `Panel ${names(i)}: background removed.`, d: 'Fine for plots and diagrams. Never for micrographs, blots, gels or photos of samples: journals treat it as image manipulation.' });
+    if (st.zoom[i] && st.zoom[i].s > 1 && !isVector(st.imgs[i])) out.push({ lv: 'info', t: `Panel ${names(i)}: cropped to ${Math.round(100 / st.zoom[i].s)}% of the original width.`, d: 'Keep the uncropped original; journals may ask for it.' });
+    const sb = st.ann[i] && st.ann[i].scale; if (sb && sb.on) out.push({ lv: 'ok', t: `Panel ${names(i)}: scale bar ${sb.len} µm.`, d: 'Check the calibration against your microscope metadata.' }); });
   if (!A.some((_, i) => st.imgs[i])) out.push({ lv: 'warn', t: 'No images yet.' });
-  out.push({ lv: 'info', t: 'PDF export: text, borders and backgrounds are vector (sharp at any zoom); images are embedded at the export resolution.', d: 'Fonts are embedded as Liberation Sans, Serif or Mono, which have the same metrics as Arial, Times New Roman and Courier New.' });
+  out.push({ lv: 'info', t: 'PDF export: text, borders, backgrounds and SVG plots stay vector (sharp at any zoom); PNG, JPG and TIFF images are embedded at the export resolution.', d: 'Fonts are embedded as Liberation Sans, Serif or Mono, which have the same metrics as Arial, Times New Roman and Courier New.' });
   return out;
 }
 function renderQC() {
@@ -974,7 +1091,7 @@ let drag = null, ghost = null; // ghost: {from, over, x, y, swap} while a panel 
 let down = -1, moved = false, sx = 0, sy = 0;
 function reorder(from, to, swap) { // move a panel's image, caption and background together; others shift (or swap)
   const n = LAYOUTS[st.layout].a.length;
-  [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom, ...(isFree() ? [st.free] : [])].forEach(a => {
+  [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom, st.ann, st.bgok, ...(isFree() ? [st.free] : [])].forEach(a => {
     while (a.length < n) a.push(null);
     if (swap) [a[from], a[to]] = [a[to], a[from]]; else a.splice(to, 0, a.splice(from, 1)[0]);
   });
@@ -1006,6 +1123,7 @@ function dragOverlay(ctx, kk) { // drawn on the preview only, never exported
 }
 cv.addEventListener('pointerdown', e => {
   $('hovui').hidden = true; hovI = -1;
+  if (annE && annDown(e)) { e.stopImmediatePropagation(); cv.setPointerCapture(e.pointerId); down = -1; return; }
   if (bgE && bgE.picking) { e.stopImmediatePropagation(); pickBg(e); down = -1; return; }
   const ed = edgeAt(mm(e));
   if (ed) { drag = ed; cv.setPointerCapture(e.pointerId); down = -1; return; }
@@ -1023,6 +1141,7 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointerleave', () => { hideHoverSoon(); $('loupe').style.display = 'none'; if (rulerAt) { rulerAt = null; drawRulers(); } });
 cv.addEventListener('pointermove', e => {
   const p = mm(e);
+  if (annE && annDrag) { annMove(e); return; }
   if (zdrag) { const z = st.zoom[zoomE.i], r = zdrag.r; z.x = Math.min(1, Math.max(0, zdrag.z.x - (p.x - zdrag.p.x) / r.w * r.sw / zdrag.nat[0])); z.y = Math.min(1, Math.max(0, zdrag.z.y - (p.y - zdrag.p.y) / r.h * r.sh / zdrag.nat[1])); draw(); return; }
   if (loupeOn && !fdrag && down < 0 && !drag) { showLoupe(e); }
   if (st.rulers) { rulerAt = p; drawRulers(); }
@@ -1062,6 +1181,7 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('pointercancel', () => { ghost = null; fdrag = null; guides = []; down = -1; draw(); });
 cv.addEventListener('pointerup', e => {
+  if (annE && annDrag) { annUp(); return; }
   if (zdrag) { zdrag = null; cv.style.cursor = 'grab'; save(); return; }
   if (drag) { drag = null; update(); say(`Border spacing: ${st.outm} mm around the figure frame, ${st.ipad} mm around each image.`); return; }
   if (fdrag) {
@@ -1079,6 +1199,7 @@ cv.addEventListener('pointerup', e => {
 });
 $('sel').addEventListener('click', e => {
   const id = e.target.closest('button')?.id || '';
+  if (e.target.closest('#annb')) { openAnn(selected); return; }
   if (e.target.closest('#zoomb')) { openZoom(selected); return; }
   const al = e.target.closest('[data-al]'); if (al) { alignPanels(al.dataset.al); return; }
   if (e.target.closest('#bgr')) { if (bgE) closeBgEdit(false); openBgEdit(selected); return; }
@@ -1132,7 +1253,7 @@ function dropZone(e) {
   const side = Object.keys(d).reduce((m2, s2) => d[s2] < d[m2] ? s2 : m2, 'l');
   return { i, zone: d[side] < 0.3 ? side : 'replace' };
 }
-const ARRS = () => [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom];
+const ARRS = () => [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom, st.ann, st.bgok];
 // ---- Editing a grid layout by hand: add a panel below, expand into a neighbour, split back ----
 const gridLike = () => !isFree() && LAYOUTS[st.layout] && LAYOUTS[st.layout].a.length > 0;
 function toCustom() {
@@ -1211,7 +1332,7 @@ function splitCell(i) {
 let hovI = -1, hovT = null;
 function showHover(i) {
   const el = $('hovui');
-  if (i < 0 || !gridLike() || fdrag || ghost || zoomE || (bgE && bgE.picking) || loupeOn || dropHint) { el.hidden = true; hovI = -1; return; }
+  if (i < 0 || !gridLike() || fdrag || ghost || zoomE || annE || (bgE && bgE.picking) || loupeOn || dropHint) { el.hidden = true; hovI = -1; return; }
   if (i === hovI && !el.hidden) return; hovI = i;
   const a = areas()[i], sr = $('stage').getBoundingClientRect(), cr = cv.getBoundingClientRect();
   const X = v => cr.left - sr.left + (org.x + v * org.s) * k, Y = v => cr.top - sr.top + (org.y + v * org.s) * k;
@@ -1342,6 +1463,32 @@ function tiff(c) { // uncompressed RGB TIFF with resolution tags
   for (let i = 0, j = off; i < px.length; i += 4, j += 3) { out[j] = px[i]; out[j + 1] = px[i + 1]; out[j + 2] = px[i + 2]; }
   return out;
 }
+function loadSvg2Pdf() { // vector SVG panels in the PDF
+  if (window.svg2pdf) return Promise.resolve(window.svg2pdf);
+  return new Promise(res => { const s = document.createElement('script'); s.src = 'vendor/svg2pdf.umd.min.js'; s.onload = () => res(window.svg2pdf); s.onerror = () => res(null); document.head.appendChild(s); });
+}
+function svgElement(src) { // parse a data: URL into an off-screen <svg> element (returns its wrapper)
+  const head = src.slice(0, src.indexOf(',')), body = src.slice(src.indexOf(',') + 1);
+  const text = /;base64/i.test(head) ? new TextDecoder().decode(Uint8Array.from(atob(body), ch => ch.charCodeAt(0))) : decodeURIComponent(body);
+  const el = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement; if (!el || el.nodeName.toLowerCase() !== 'svg') return null;
+  const box = document.createElement('div'); box.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden'; box.appendChild(document.importNode(el, true)); document.body.appendChild(box);
+  inlineUses(box.firstChild); return box;
+}
+function inlineUses(svg) { // replace <use> (markers, ticks in matplotlib and others) by copies, which svg2pdf draws reliably
+  const NS = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
+  for (let pass = 0; pass < 4; pass++) {
+    const uses = [...svg.querySelectorAll('use')]; if (!uses.length) break;
+    uses.forEach(u => {
+      const ref = (u.getAttribute('href') || u.getAttributeNS(XL, 'href') || '').replace(/^#/, ''); const t = ref && svg.querySelector(`[id="${CSS.escape(ref)}"]`);
+      const g = document.createElementNS(NS, 'g');
+      [...u.attributes].forEach(at => { if (!['x', 'y', 'href', 'xlink:href', 'width', 'height'].includes(at.name)) g.setAttribute(at.name, at.value); });
+      const x = parseFloat(u.getAttribute('x') || 0), y = parseFloat(u.getAttribute('y') || 0);
+      g.setAttribute('transform', `${u.getAttribute('transform') || ''} translate(${x} ${y})`.trim());
+      if (t) { const cl = t.cloneNode(true); cl.removeAttribute('id'); if (cl.nodeName.toLowerCase() === 'symbol') { const g2 = document.createElementNS(NS, 'g'); [...cl.childNodes].forEach(ch => g2.appendChild(ch)); g.appendChild(g2); } else g.appendChild(cl); }
+      u.replaceWith(g);
+    });
+  }
+}
 function loadJsPDF() {
   if (window.jspdf) return Promise.resolve(window.jspdf);
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = () => res(window.jspdf); s.onerror = rej; document.head.appendChild(s); });
@@ -1362,12 +1509,19 @@ function scene() { // everything paint() draws, as positioned objects in mm
 function runs(lines) { // wrapped words -> runs of equal style, lines joined by spaces (the target app re-wraps)
   const out = []; lines.flat().forEach((w, j) => { const last = out[out.length - 1], txt = (j ? ' ' : '') + w.t; if (last && last.b === w.b && last.i === w.i && last.c === w.c && last.f === w.f && last.sz === w.sz) last.t += txt; else out.push({ t: txt, b: w.b, i: w.i, c: w.c, f: w.f, sz: w.sz }); }); return out;
 }
+async function annPNG(it) { // annotations alone, transparent, to lay over a vector image in the PDF
+  const A = st.ann[it.i]; if (!A || (!A.items.length && !(A.scale && A.scale.on))) return null;
+  const kk = st.dpi / 25.4, c = document.createElement('canvas'), r = it.r; c.width = Math.max(1, Math.round(r.w * kk)); c.height = Math.max(1, Math.round(r.h * kk));
+  const ctx = c.getContext('2d'); ctx.translate(-r.x * kk, -r.y * kk); drawAnn(ctx, it.i, r, kk, it.im, false);
+  return new Uint8Array(await (await new Promise(res => c.toBlob(res, 'image/png'))).arrayBuffer());
+}
 async function panelPNG(it) { // the visible part of one image at the export resolution, corners clipped like the preview
   const kk = st.dpi / 25.4, c = document.createElement('canvas'), r = it.r;
   c.width = Math.max(1, Math.round(r.w * kk)); c.height = Math.max(1, Math.round(r.h * kk));
   const ctx = c.getContext('2d');
   if (it.frame && st.shape === 'round') { const f = it.frame; shapePath(ctx, (f.x - r.x) * kk, (f.y - r.y) * kk, f.w * kk, f.h * kk, 'round', st.radius * kk); ctx.clip(); }
   ctx.imageSmoothingQuality = 'high'; ctx.drawImage(it.im, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
+  ctx.translate(-r.x * kk, -r.y * kk); drawAnn(ctx, it.i, r, kk, it.im, false);
   return new Uint8Array(await (await new Promise(res => c.toBlob(res, 'image/png'))).arrayBuffer());
 }
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -1443,6 +1597,14 @@ async function buildPdf() { // text, borders and backgrounds as vectors; images 
     catch (err) { embedded = false; }
   }
   const fam = f => { const k2 = (FONTS[f] || FONTS.arial)[3]; return embedded ? LIB[k2] : { sf: 'helvetica', rm: 'times', tt: 'courier' }[k2]; };
+  const hasSvg = S.items.some(it => it.im && isVector(st.imgs[it.i]));
+  const S2P = hasSvg ? await loadSvg2Pdf() : null;
+  if (S2P) { // text inside SVG plots also gets embedded fonts: register Liberation under the usual family names
+    const alias = { sf: ['Arial', 'Helvetica', 'sans-serif', 'Liberation Sans', 'Arimo', 'DejaVu Sans', 'Verdana', 'Source Sans 3'], rm: ['Times New Roman', 'Times', 'serif', 'Liberation Serif', 'Georgia'], tt: ['Courier New', 'Courier', 'monospace', 'Liberation Mono'] };
+    for (const [fk, names] of Object.entries(alias)) for (const [styleName, file] of [['normal', 'Regular'], ['bold', 'Bold'], ['italic', 'Italic'], ['bolditalic', 'BoldItalic']]) {
+      try { const fn = `${LIB[fk]}-${file}.ttf`; if (!doc.existsFileInVFS(fn)) { const res = await fetch('fonts/' + fn); if (!res.ok) throw 0; doc.addFileToVFS(fn, b64(new Uint8Array(await res.arrayBuffer()))); } names.forEach(nm => doc.addFont(fn, nm, styleName)); } catch (err) {}
+    }
+  }
   const sty = (b, i) => b && i ? 'bolditalic' : b ? 'bold' : i ? 'italic' : 'normal';
   const fillR = (c, f) => { doc.setFillColor(c); doc.rect(f.x, f.y, f.w, f.h, 'F'); };
   const pdfFrame = f => {
@@ -1457,7 +1619,21 @@ async function buildPdf() { // text, borders and backgrounds as vectors; images 
   fillR(st.bg, { x: 0, y: 0, w: st.w, h: st.h });
   for (const it of S.items) {
     if (it.pb) fillR(it.pb, it.a);
-    if (it.im) doc.addImage('data:image/png;base64,' + b64(await panelPNG(it)), 'PNG', it.r.x, it.r.y, it.r.w, it.r.h, undefined, 'FAST');
+    let drawn = false;
+    if (it.im && S2P && isVector(st.imgs[it.i])) { // keep SVG plots as vectors: whole drawing placed and clipped to the visible part
+      const box = svgElement(st.imgs[it.i]);
+      if (box) { try {
+        const r = it.r, sc = r.w / r.sw, nw = it.im.naturalWidth, nh = it.im.naturalHeight, el = box.firstChild;
+        el.setAttribute('width', nw); el.setAttribute('height', nh);
+        doc.saveGraphicsState();
+        if (it.frame && st.shape === 'round') { const f = it.frame, rr = Math.min(st.radius, f.w / 2, f.h / 2); doc.roundedRect(f.x, f.y, f.w, f.h, rr, rr, null); } else doc.rect(r.x, r.y, r.w, r.h, null);
+        doc.clip(); doc.discardPath();
+        await S2P.svg2pdf(el, doc, { x: r.x - r.sx * sc, y: r.y - r.sy * sc, width: nw * sc, height: nh * sc });
+        doc.restoreGraphicsState(); drawn = true;
+        const ov = await annPNG(it); if (ov) doc.addImage('data:image/png;base64,' + b64(ov), 'PNG', r.x, r.y, r.w, r.h, undefined, 'FAST');
+      } catch (err) { console.warn('SVG kept as image:', err); } finally { box.remove(); } }
+    }
+    if (it.im && !drawn) doc.addImage('data:image/png;base64,' + b64(await panelPNG(it)), 'PNG', it.r.x, it.r.y, it.r.w, it.r.h, undefined, 'FAST');
     if (it.frame) pdfFrame(it.frame);
     if (it.cap) lines(it.cap.lines, it.cap.x, it.cap.y);
     if (it.label) { doc.setFont(fam(st.lfont), sty(st.labB, st.labI)); doc.setFontSize(st.lsize); doc.setTextColor('#000000'); doc.text(it.label.t, it.label.x, it.label.y, { baseline: 'top' }); }

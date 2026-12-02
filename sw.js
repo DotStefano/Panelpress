@@ -1,9 +1,9 @@
 // PanelPress service worker: the app works offline after the first visit.
-const VERSION = 'panelpress-1.2.3';
+const VERSION = 'panelpress-1.3.0';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'vendor/jspdf.umd.min.js', 'vendor/pptxgen.bundle.js'
+  'vendor/jspdf.umd.min.js', 'vendor/svg2pdf.umd.min.js', 'vendor/pptxgen.bundle.js'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

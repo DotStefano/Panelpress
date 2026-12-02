@@ -244,3 +244,18 @@ details.grp>summary::after,details.grp>summary .cur{display:none}
 .hb.del:hover{background:var(--warn);color:#fff}
 .hb.arr.shr{color:var(--soft);border-color:var(--soft);border-style:dashed}
 .hb.arr.shr:hover{color:var(--acc);border-color:var(--acc)}
+.integrity{border:1px solid #c58a00;background:color-mix(in srgb,#c58a00 10%,transparent);border-radius:6px;padding:10px 12px;font-size:14px;display:grid;gap:8px}
+.integrity label{display:flex;gap:8px;align-items:center;font-weight:600}
+.integrity.ok{border-color:var(--sel);background:color-mix(in srgb,var(--sel) 8%,transparent)}
+.annedit{gap:10px}
+.annsec{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.annsec h4.sub{margin:0}
+.annsec h4 label{display:flex;gap:6px;align-items:center}
+.sw2{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);cursor:pointer;padding:0}
+.sw2[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}
+.btn.on{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.annlist{display:flex;flex-wrap:wrap;gap:4px}
+.chip2{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:4px 10px;font:14px "Source Sans 3",sans-serif;cursor:pointer}
+.chip2.on{border-color:var(--acc);color:var(--acc)}
+.dirb{min-width:36px;padding:0 6px !important}
+.annprops{gap:6px}

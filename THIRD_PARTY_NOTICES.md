@@ -6,6 +6,7 @@ PanelPress includes the following components, unmodified. Their full licence tex
 |---|---|---|---|---|
 | [jsPDF](https://github.com/parallax/jsPDF) | 2.5.1 | PDF export | MIT | `vendor/jspdf.umd.min.js` · `vendor/licenses/jsPDF-LICENSE.txt` |
 | [fflate](https://github.com/101arrowz/fflate), bundled in jsPDF | 0.4.x | PDF compression | MIT | `vendor/licenses/fflate-LICENSE.txt` |
+| [svg2pdf.js](https://github.com/yWorks/svg2pdf.js) | 2.2.3 | SVG panels kept as vectors in PDF export | MIT | `vendor/svg2pdf.umd.min.js` · `vendor/licenses/svg2pdf-LICENSE.txt` |
 | [PptxGenJS](https://github.com/gitbrent/PptxGenJS) | 3.12.0 | PowerPoint export | MIT | `vendor/pptxgen.bundle.js` · `vendor/licenses/PptxGenJS-LICENSE.txt` |
 | [JSZip](https://github.com/Stuk/jszip), bundled in PptxGenJS | 3.10.x | PowerPoint export | MIT (dual MIT/GPLv3, used under MIT) | `vendor/licenses/JSZip-LICENSE.md` |
 | [Liberation Fonts](https://github.com/liberationfonts) | 2.x | Fonts embedded in PDF exports | SIL Open Font License 1.1 | `fonts/*.ttf` · `fonts/OFL-Liberation.txt` |
