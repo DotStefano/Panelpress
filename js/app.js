@@ -65,7 +65,7 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', fname: '', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', fname: '', lib: [], pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
@@ -572,7 +572,7 @@ function renderSel() {
   const pos = f ? `<span class="px">x ${f.x.toFixed(1)} · y ${f.y.toFixed(1)} · ${f.w.toFixed(1)} × ${f.h.toFixed(1)} mm</span>` : '';
   $('sel').innerHTML = `<b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="rep">${st.imgs[selected] ? 'Replace image' : 'Add image'}</button>${st.imgs[selected] && !isFree() ? '<button class="btn" id="rem">Remove image</button>' : ''}${isFree() ? '<button class="btn" id="delp">Delete panel</button>' : ''}${st.imgs[selected] ? `<button class="btn" id="zoomb" title="Zoom into part of the image">🔍 Crop / zoom</button>` : ''}${isFree() ? alignBar() : ''}${st.imgs[selected] ? `<button class="btn" id="bgr" title="Make the image background transparent">✂ Remove background</button>` : ''}<button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}" title="${st.gfront[selected] ? 'Grid is drawn over this panel: click to put it behind' : 'Grid is behind this panel: click to draw it over'}">${st.gfront[selected] ? GRIDFRONT : GRIDBACK}</button><button class="btn" id="desel">Done</button>`;
 }
-function update() { renderControls(); draw(); save(); }
+function update() { renderControls(); renderTray(); draw(); save(); }
 // ---- Crop / zoom inside a panel ----
 let zoomE = null; // {i}
 function openZoom(i) {
@@ -961,6 +961,7 @@ function overlay(ctx, kk) { // preview-only helpers: grid, smart guides, free-la
   guides.forEach(g => { ctx.beginPath(); if (g.v) { ctx.moveTo(g.at * kk, g.from * kk); ctx.lineTo(g.at * kk, g.to * kk); } else { ctx.moveTo(g.from * kk, g.at * kk); ctx.lineTo(g.to * kk, g.at * kk); } ctx.stroke(); });
   ctx.restore();
   dragOverlay(ctx, kk);
+  dropOverlay(ctx, kk);
 }
 function dragOverlay(ctx, kk) { // drawn on the preview only, never exported
   if (!ghost) return; const A = areas(), f = A[ghost.from];
@@ -1049,8 +1050,87 @@ $('sel').addEventListener('click', e => {
   if (e.target.closest('#gfr')) { st.gfront[selected] = !st.gfront[selected]; if (!st.grid) st.grid = true; update(); say(st.gfront[selected] ? 'Grid drawn over this panel.' : 'Grid behind this panel.'); }
   if (id === 'desel') { selected = -1; renderSel(); draw(); }
 });
+function readNamed(files) { // [{src, name}]
+  return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res({ src: r.result, name: f.name }); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean));
+}
 function readFiles(files) {
   return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean));
+}
+// ---- Image tray (library) ----
+let libSeq = 0;
+function addLib(items) { // items: [{src, name}]; returns the srcs, duplicates skipped
+  items.forEach(it => { if (!st.lib.some(l => l.src === it.src)) st.lib.push({ id: 'i' + Date.now().toString(36) + (libSeq++), name: it.name || 'image', src: it.src }); });
+  return items.map(it => it.src);
+}
+const usedAt = src => { for (let i = 0; i < st.imgs.length; i++) if (st.imgs[i] === src || st.orig[i] === src) return i; return -1; };
+function renderTray() {
+  const T = $('thumbs'); if (!T) return;
+  T.innerHTML = st.lib.map(l => { const i = usedAt(l.src); return `<div class="th" draggable="true" tabindex="0" role="button" data-lib="${l.id}" aria-pressed="${i >= 0}" title="${esc(l.name)}${i >= 0 ? ' · in panel ' + esc(labelText(i) || i + 1) : ' · not in the figure'}"><img src="${l.src}" alt="">${i >= 0 ? `<b class="tag">${esc(labelText(i) || i + 1)}</b>` : ''}<span>${esc(l.name)}</span><button class="x" data-libdel="${l.id}" aria-label="Remove ${esc(l.name)} from the tray">×</button></div>`; }).join('');
+  $('trayhint').textContent = st.lib.length ? `${st.lib.length} image${st.lib.length > 1 ? 's' : ''} · green = in the figure. Click to add or take out; drag onto a panel.` : 'Drop images here to keep them at hand. Click one to add it to the figure or take it out; drag it onto a panel.';
+}
+$('thumbs').addEventListener('click', e => {
+  const del = e.target.closest('[data-libdel]');
+  if (del) { const id = del.dataset.libdel, k2 = st.lib.findIndex(l => l.id === id), item = st.lib[k2]; st.lib.splice(k2, 1); update(); say(`"${item.name}" removed from the tray (the figure keeps it).`); undoBtn(() => { st.lib.splice(k2, 0, item); update(); }); return; }
+  const th = e.target.closest('[data-lib]'); if (!th) return; toggleLib(th.dataset.lib);
+});
+$('thumbs').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.lib) { e.preventDefault(); toggleLib(e.target.dataset.lib); } });
+function toggleLib(id) {
+  const l = st.lib.find(x => x.id === id); if (!l) return; const i = usedAt(l.src);
+  if (i >= 0) { st.imgs[i] = null; st.orig[i] = null; if (st.zoom) st.zoom[i] = null; update(); say(`"${l.name}" taken out of panel ${labelText(i) || i + 1}; it stays in the tray.`); }
+  else place([l.src], -1);
+}
+$('thumbs').addEventListener('dragstart', e => { const th = e.target.closest('[data-lib]'); if (!th) return; e.dataTransfer.setData('application/x-panelpress', th.dataset.lib); e.dataTransfer.effectAllowed = 'copyMove'; $('drop').classList.add('on'); });
+$('thumbs').addEventListener('dragend', () => { $('drop').classList.remove('on'); dropHint = null; draw(); });
+// ---- Dropping on the figure: edges make room, centre replaces ----
+let dropHint = null; // {i, zone: 'fill'|'replace'|'l'|'r'|'t'|'b'|'new', p}
+function dropZone(e) {
+  const p = mm(e), i = hit(e);
+  if (i < 0) return isFree() && p.x >= 0 && p.y >= 0 && p.x <= st.w && p.y <= st.h ? { i: -1, zone: 'new', p } : null;
+  if (!st.imgs[i]) return { i, zone: 'fill' };
+  const a = areas()[i], fx = (p.x - a.x) / a.w, fy = (p.y - a.y) / a.h, d = { l: fx, r: 1 - fx, t: fy, b: 1 - fy };
+  const side = Object.keys(d).reduce((m2, s2) => d[s2] < d[m2] ? s2 : m2, 'l');
+  return { i, zone: d[side] < 0.3 ? side : 'replace' };
+}
+const ARRS = () => [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom];
+function toFree() { if (isFree()) return false; st.free = areas().map(a => ({ x: +a.x.toFixed(2), y: +a.y.toFixed(2), w: +a.w.toFixed(2), h: +a.h.toFixed(2) })); st.layout = 'free'; selected = -1; return true; }
+function splitPanel(i, side, src) { // shrink panel i to half and put the new image in the freed half
+  const converted = toFree(), n = st.free.length; ARRS().forEach(a => { while (a.length < n) a.push(null); });
+  const a = st.free[i], g = st.gap, hz = side === 'l' || side === 'r';
+  const half = hz ? (a.w - g) / 2 : (a.h - g) / 2;
+  const first = hz ? { x: a.x, y: a.y, w: half, h: a.h } : { x: a.x, y: a.y, w: a.w, h: half };
+  const second = hz ? { x: a.x + half + g, y: a.y, w: half, h: a.h } : { x: a.x, y: a.y + half + g, w: a.w, h: half };
+  const newFirst = side === 'l' || side === 't', at = newFirst ? i : i + 1;
+  st.free[i] = newFirst ? second : first;
+  [st.free, ...ARRS()].forEach((arr, q) => arr.splice(at, 0, q === 0 ? (newFirst ? first : second) : q === 1 ? src : q === 2 ? '' : null));
+  return converted;
+}
+function dropOnFigure(srcs, e) {
+  const z = dropZone(e); dropHint = null; if (!srcs.length) return;
+  if (!z) { place(srcs, -1); return; }
+  const first = srcs[0], rest = srcs.slice(1);
+  if (z.zone === 'fill' || z.zone === 'replace') { const old = st.imgs[z.i]; st.imgs[z.i] = first; st.orig[z.i] = null; if (st.zoom) st.zoom[z.i] = null; if (isFree() && st.free[z.i]) st.free[z.i].pending = true; fitPending(); selected = z.i; update(); say(z.zone === 'replace' ? `Image in panel ${labelText(z.i) || z.i + 1} replaced${old && usedAt(old) < 0 && st.lib.some(l => l.src === old) ? '; the old one is still in the tray' : ''}.` : `Image placed in panel ${labelText(z.i) || z.i + 1}.`); }
+  else if (z.zone === 'new') { const w = Math.min(60, (st.w - 2 * margin()) / 2); st.free.push({ x: Math.max(0, z.p.x - w / 2), y: Math.max(0, z.p.y - w * 0.375), w, h: w * 0.75, pending: true }); const n = st.free.length; ARRS().forEach(a => { while (a.length < n) a.push(null); }); st.imgs[n - 1] = first; fitPending(); selected = n - 1; update(); say('New panel added where you dropped it.'); }
+  else { const conv = splitPanel(z.i, z.zone, first); selected = z.zone === 'l' || z.zone === 't' ? z.i : z.i + 1; update(); say(`Panel split to make room${conv ? '; the layout switched to Free so you can resize both panels' : ''}. Drag the corner handles to adjust.`); }
+  if (rest.length) place(rest, -1);
+}
+cv.addEventListener('dragover', e => {
+  const types = [...(e.dataTransfer?.types || [])]; if (!types.includes('Files') && !types.includes('application/x-panelpress')) return;
+  e.preventDefault(); const z = dropZone(e); const key = JSON.stringify(z && { i: z.i, zone: z.zone, x: z.p && Math.round(z.p.x), y: z.p && Math.round(z.p.y) });
+  if (key !== dropHint?.key) { dropHint = z ? { ...z, key } : null; draw(); }
+});
+cv.addEventListener('dragleave', () => { if (dropHint) { dropHint = null; draw(); } });
+function dropOverlay(ctx, kk) {
+  if (!dropHint) return; const z = dropHint; ctx.save();
+  const A = areas(), lab = t => { ctx.fillStyle = '#1d4e89'; ctx.font = `600 ${Math.max(12, 3 * kk)}px "Source Sans 3", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; return t; };
+  const box = (x, y, w, h, text) => { ctx.fillStyle = 'rgba(29,78,137,.22)'; ctx.fillRect(x * kk, y * kk, w * kk, h * kk); ctx.strokeStyle = '#1d4e89'; ctx.lineWidth = 2; ctx.setLineDash([7, 4]); ctx.strokeRect(x * kk + 1, y * kk + 1, w * kk - 2, h * kk - 2); ctx.setLineDash([]); lab(); const tw = ctx.measureText(text).width + 16; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect((x + w / 2) * kk - tw / 2, (y + h / 2) * kk - 12, tw, 24); ctx.fillStyle = '#1d4e89'; ctx.fillText(text, (x + w / 2) * kk, (y + h / 2) * kk); };
+  if (z.zone === 'new') { const w = Math.min(60, (st.w - 2 * margin()) / 2); box(z.p.x - w / 2, z.p.y - w * 0.375, w, w * 0.75, 'New panel'); }
+  else { const a = A[z.i]; if (!a) { ctx.restore(); return; } const g = st.gap;
+    if (z.zone === 'fill') box(a.x, a.y, a.w, a.h, 'Place here');
+    else if (z.zone === 'replace') box(a.x, a.y, a.w, a.h, 'Replace');
+    else { const hz = z.zone === 'l' || z.zone === 'r', half = hz ? (a.w - g) / 2 : (a.h - g) / 2;
+      const x = z.zone === 'r' ? a.x + half + g : a.x, y = z.zone === 'b' ? a.y + half + g : a.y;
+      box(x, y, hz ? half : a.w, hz ? a.h : half, 'New panel · makes room'); } }
+  ctx.restore();
 }
 function place(list, start) {
   if (isFree()) {
@@ -1067,21 +1147,29 @@ function place(list, start) {
   if (start >= 0) { st.imgs[start] = list.shift(); placed++; }
   for (let i = 0; i < n && list.length; i++) if (!st.imgs[i]) { st.imgs[i] = list.shift(); placed++; }
   update();
-  say(list.length ? `${placed} placed; ${list.length} did not fit: choose a layout with more panels.` : `${placed} ${placed === 1 ? 'image' : 'images'} placed. Use "Fit to images" to adjust the height.`);
+  say(list.length ? `${placed} placed; ${list.length} did not fit. Drop an image on a panel's edge to make room, or choose a layout with more panels.` : `${placed} ${placed === 1 ? 'image' : 'images'} placed. Use "Fit to images" to adjust the height.`);
 }
-$('file').addEventListener('change', e => { const t = target; target = -1; readFiles(e.target.files).then(l => { if (l.length) place(l, t); else say('Only images can be used (PNG, JPG, SVG…).'); }); e.target.value = ''; });
-let depth = 0;
+$('file').addEventListener('change', e => { const t = target, toTray = fileToTray; target = -1; fileToTray = false; readNamed(e.target.files).then(l => { if (!l.length) { say('Only images can be used (PNG, JPG, SVG…).'); return; } const before = st.lib.length, srcs = addLib(l); if (toTray) { update(); say(st.lib.length > before ? `${st.lib.length - before} added to the tray.` : 'Already in the tray.'); } else place(srcs, t); }); e.target.value = ''; });
+let depth = 0, fileToTray = false;
 const isFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
-window.addEventListener('dragenter', e => { if (isFiles(e)) { depth++; $('drop').classList.add('on'); } });
-window.addEventListener('dragleave', e => { if (isFiles(e) && --depth <= 0) { depth = 0; $('drop').classList.remove('on'); } });
+window.addEventListener('dragenter', e => { if (isFiles(e)) { depth++; $('drop').classList.add('on'); } if (e.target.closest && e.target.closest('#tray')) $('tray').classList.add('over'); });
+window.addEventListener('dragleave', e => { if (isFiles(e) && --depth <= 0) { depth = 0; $('drop').classList.remove('on'); } if (e.target.closest && e.target.closest('#tray') && !e.relatedTarget?.closest?.('#tray')) $('tray').classList.remove('over'); });
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
-  e.preventDefault(); depth = 0; $('drop').classList.remove('on'); if (!isFiles(e)) return;
+  e.preventDefault(); depth = 0; $('drop').classList.remove('on'); $('tray').classList.remove('over');
+  const onTray = !!(e.target.closest && e.target.closest('#tray')), libId = e.dataTransfer.getData('application/x-panelpress');
+  if (libId) { const l = st.lib.find(x => x.id === libId); if (l && e.target === cv) dropOnFigure([l.src], e); dropHint = null; draw(); return; }
+  if (!isFiles(e)) return;
   const pj = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name)); if (pj) { pj.text().then(openProject); return; }
-  const onCanvas = e.target === cv ? hit(e) : -1;
-  readFiles(e.dataTransfer.files).then(l => { if (l.length) place(l, onCanvas); else say('Only images can be used (PNG, JPG, SVG…).'); });
+  const ev = { clientX: e.clientX, clientY: e.clientY }, onCv = e.target === cv;
+  readNamed(e.dataTransfer.files).then(l => {
+    if (!l.length) { say('Only images can be used (PNG, JPG, SVG…).'); return; }
+    const before = st.lib.length, srcs = addLib(l), added = st.lib.length - before;
+    if (onTray) { update(); say(added ? `${added} image${added > 1 ? 's' : ''} added to the tray. Click or drag them onto the figure when you need them.` : 'Already in the tray.'); }
+    else if (onCv) dropOnFigure(srcs, ev); else place(srcs, -1);
+  });
 });
-$('addimg').addEventListener('click', () => { target = selected; $('file').click(); });
+$('addimg').addEventListener('click', () => { fileToTray = true; $('file').click(); });
 $('clear').addEventListener('click', () => { const prev = st.imgs.slice(); st.imgs = []; selected = -1; update(); say('Panels cleared.'); undoBtn(() => { st.imgs = prev; update(); say('Panels restored.'); }); });
 
 // ---- Export at true size ----
@@ -1302,7 +1390,7 @@ document.querySelectorAll('details.grp').forEach(d => {
 });
 const ro = new ResizeObserver(() => draw()); ro.observe($('stage'));
 window.addEventListener('resize', draw);
-renderControls(); renderVision(); draw(); commit(); useFonts();
+renderControls(); renderVision(); renderTray(); draw(); commit(); useFonts();
 say('Example loaded with three panels. Drop your PNGs onto the figure to replace them.');
 if (document.fonts) document.fonts.ready.then(draw);
 }
