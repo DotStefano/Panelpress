@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Assemble multi-panel scientific figures at the exact size your journal asks for: Nature, Cell, Science, PLOS, Elsevier. Exports PNG, PDF, TIFF, PowerPoint and LaTeX. Runs in your browser; images never leave your computer.">
+<meta name="theme-color" content="#1d4e89">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:title" content="PanelPress">
+<meta property="og:description" content="Multi-panel figures at journal size, in your browser.">
+<title>PanelPress · multi-panel figures at journal size</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <div>
+      <h1>PanelPress</h1>
+      <p>Assemble a multi-panel figure at the exact size your journal asks for.</p>
+    </div>
+    <div class="tools">
+      <button class="btn ib" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button class="btn ib" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+      <button class="btn" id="openproj" title="Open a project saved from this tool">Open project</button><button class="btn" id="saveproj" title="Save the figure, its settings and images as one file, to continue on any computer">Save project</button>
+      <input type="file" id="projfile" accept=".json,application/json">
+      <p class="hint" style="flex:1 1 100%;text-align:right">Your images never leave your browser.</p>
+    </div>
+  </div>
+  <div class="wrap">
+    <aside class="card set" aria-label="Settings" id="aside">
+      <div class="tabs" role="tablist" aria-label="Settings sections">
+        <button role="tab" data-tabbtn="layout">Layout</button><button role="tab" data-tabbtn="text">Text</button><button role="tab" data-tabbtn="style" class="adv">Style</button><button role="tab" data-tabbtn="export">Export</button>
+      </div>
+      <div class="row uimode"><span class="unit">Options</span><div class="seg" id="uimode" style="flex:1 1 auto"></div></div>
+      <details class="grp" data-g="journal" data-tab="layout"><summary><b>Journal</b><span class="cur" id="cur-journal"></span></summary><div class="gbody">
+        <select id="journal" aria-label="Journal"></select>
+        <p class="hint" id="src"></p>
+        <p class="hint">Journals within a publisher may have their own rules: confirm in their author instructions.</p>
+      </div></details>
+      <details class="grp" data-g="size" data-tab="layout"><summary><b>Size</b><span class="cur" id="cur-size"></span></summary><div class="gbody">
+        <h4 class="sub" style="margin:0">Width</h4>
+        <div class="seg" id="widths"></div>
+        <div class="row"><input type="number" id="w" min="20" max="300" step="0.1" aria-label="Width in mm"><span class="unit">mm wide</span></div>
+        <h4 class="sub">Height</h4>
+        <div class="row"><input type="number" id="h" min="20" max="400" step="1" aria-label="Height in mm"><span class="unit">mm</span><button class="btn" id="auto">Fit to images</button></div>
+        <p class="hint" id="hmax"></p>
+      </div></details>
+      <details class="grp" data-g="dpi" data-tab="export"><summary><b>Resolution</b><span class="cur" id="cur-dpi"></span></summary><div class="gbody">
+        <select id="dpi" aria-label="Resolution"></select>
+        <p class="hint" id="fsize"></p>
+      </div></details>
+      <div class="exportinfo" data-tab="export">
+        <h4 class="sub">Formats</h4>
+        <ul class="fmts">
+          <li><b>PNG</b> · for most journals and slides; states its dpi.</li>
+          <li><b>PDF</b> · text, borders and backgrounds as vectors with embedded fonts; images at the chosen resolution.</li>
+          <li><b>TIFF</b> · uncompressed, what many journals ask for photos.</li>
+          <li><b>PowerPoint</b> · one editable slide: every panel, label and caption is its own object.</li>
+          <li><b>LaTeX</b> · zip with a TikZ figure, a Beamer slide and the panel images; compiles with pdflatex.</li>
+        </ul>
+        <div class="exp exp2">
+          <button class="btn main" data-ex="png">PNG</button><button class="btn" data-ex="pdf">PDF</button><button class="btn" data-ex="tif">TIFF</button><button class="btn" data-ex="pptx">PowerPoint</button><button class="btn" data-ex="latex">LaTeX</button>
+        </div>
+      </div>
+      <details class="grp" data-g="layout" data-tab="layout"><summary><b>Layout</b><span class="cur" id="cur-layout"></span></summary><div class="gbody">
+        <div class="lays" id="lays"></div>
+        <p class="hint" id="freehint">Free layout: drag panels anywhere, drag the corner handle to resize (Shift frees the proportions), arrow keys nudge. Red lines show when edges or centres line up.</p>
+        <div class="row" id="snaprow"><div class="seg" id="snap" style="flex:1 1 auto"></div><div class="seg" id="guides" style="flex:1 1 auto"></div></div>
+      </div></details>
+      <details class="grp" data-g="labels" data-tab="text"><summary><b>Panel labels</b><span class="cur" id="cur-labels"></span></summary><div class="gbody">
+        <div class="seg" id="lstyle"></div>
+        <div class="custom" id="custom"></div>
+        <div class="row capst adv"><select id="lfont" aria-label="Label font" style="flex:1 1 150px;width:auto"></select><button data-cs="labB" title="Bold labels" aria-label="Bold labels"><b>B</b></button><button data-cs="labI" title="Italic labels" aria-label="Italic labels"><i>I</i></button></div>
+        <div class="row"><input type="number" id="lsize" min="5" max="24" step="0.5" aria-label="Label size in points"><span class="unit">pt</span>
+          <div class="seg" id="lpos" style="flex:1"></div></div>
+      </div></details>
+      <details class="grp" data-g="caps" data-tab="text"><summary><b>Captions</b><span class="cur" id="cur-caps"></span></summary><div class="gbody">
+        <div class="seg" id="capmode"></div>
+        <div class="cblock" id="fnblock">
+          <h4 class="sub">Figure number</h4>
+          <div class="row"><select id="fnword" aria-label="Word before the number" style="flex:1 1 130px;width:auto"></select><input type="text" id="fncustom" maxlength="30" placeholder="Word" aria-label="Custom word" style="flex:1 1 90px;width:auto"><input type="text" id="fnnum" maxlength="8" placeholder="1" aria-label="Number" style="width:64px"><select id="fnpunct" aria-label="Punctuation after the number" style="width:auto"></select></div>
+          <div class="row capst adv"><select id="fnfont" aria-label="Figure number font" style="flex:1 1 130px;width:auto"></select><input type="number" id="fnsize" min="5" max="24" step="0.5" aria-label="Figure number size in points" style="width:72px"><span class="unit">pt</span><button data-cs="leadB" title="Bold" aria-label="Bold figure number"><b>B</b></button><button data-cs="leadI" title="Italic" aria-label="Italic figure number"><i>I</i></button><input type="color" id="leadcol" title="Colour" aria-label="Figure number colour"></div>
+          <p class="hint" id="fnprev"></p>
+        </div>
+        <div class="cblock" id="ctblock">
+          <h4 class="sub" id="cthead">Caption text</h4>
+          <div class="row capst adv" id="capsz"><select id="capfont" aria-label="Caption font" style="flex:1 1 130px;width:auto"></select><input type="number" id="capsize" min="5" max="14" step="0.5" aria-label="Caption size in points" style="width:72px"><span class="unit">pt</span><button data-cs="capB" title="Bold" aria-label="Bold caption text"><b>B</b></button><button data-cs="capI" title="Italic" aria-label="Italic caption text"><i>I</i></button><input type="color" id="capcol" title="Colour" aria-label="Caption text colour"></div>
+        </div>
+        <div class="caps" id="pcaps"></div>
+        <label class="caps" id="fcapw"><span class="unit">Legend text, after the figure number</span><textarea id="figcap" rows="4" aria-label="Legend text"></textarea></label>
+        <p class="hint">Most journals want legends as text in the manuscript, not inside the image. Captions here suit posters, slides and theses.</p>
+      </div></details>
+      <details class="grp adv" data-g="bg" data-tab="style"><summary><b>Background</b><span class="cur" id="cur-bg"></span></summary><div class="gbody">
+        <div class="row"><span class="unit" style="min-width:4.5em">Figure</span><input type="color" id="bgpick" aria-label="Pick figure background colour"><input type="text" class="hex" id="bghex" maxlength="7" spellcheck="false" aria-label="Figure background as hex"></div>
+        <div class="seg" id="pmode"></div>
+        <div class="pbgs" id="pbgs"></div>
+        <h4 class="sub">Suggested palettes</h4>
+        <div class="row"><select id="pal" aria-label="Suggested palettes" style="flex:1 1 160px;width:auto"></select><select id="ptarget" aria-label="Apply palette colour to" style="flex:1 1 130px;width:auto"></select></div>
+        <div class="addpal" id="addpal" hidden>
+          <input type="text" id="upname" maxlength="40" placeholder="Palette name" aria-label="Palette name">
+          <textarea id="upcols" rows="3" placeholder="Paste hex codes, e.g. #1b9e77 #d95f02 #7570b3" aria-label="Hex colour codes"></textarea>
+          <div class="row"><button class="btn main" id="upsave">Add palette</button><label class="btn" for="upfile" style="display:inline-flex;align-items:center">Load from file…</label><input type="file" id="upfile" accept=".txt,.csv,.json,.gpl,.css,.r,.R,.py,text/*"><button class="btn" id="upcancel">Cancel</button></div>
+          <p class="hint">Any text file with hex codes works: a list, a CSV, a GIMP/Inkscape .gpl palette, or R code such as <code>c("#1b9e77", "#d95f02")</code>.</p>
+        </div>
+        <div class="swatches" id="swatches"></div>
+        <p class="hint" id="palnote"></p>
+        <p class="hint">Panel colours fill the whole panel. Images with their own white background will still show white: export plots from R with a transparent background, e.g. <code>ggsave(..., bg = "transparent")</code>.</p>
+      </div></details>
+      <details class="grp adv" data-g="gap" data-tab="layout"><summary><b>Panel spacing</b><span class="cur" id="cur-gap"></span></summary><div class="gbody">
+        <div class="row"><input type="number" id="gap" min="0" max="20" step="0.5" aria-label="Spacing between panels in mm"><span class="unit">mm between panels</span></div>
+        <div class="row"><input type="number" id="pad" min="0" max="20" step="0.5" aria-label="Space between the panels and the figure edge in mm"><span class="unit">mm from the figure edge</span></div>
+      </div></details>
+      <details class="grp adv" data-g="fit" data-tab="layout"><summary><b>Image fit</b><span class="cur" id="cur-fit"></span></summary><div class="gbody">
+        <div class="seg" id="fit"></div>
+      </div></details>
+      <details class="grp adv" data-g="border" data-tab="style"><summary><b>Border</b><span class="cur" id="cur-border"></span></summary><div class="gbody">
+        <div class="seg" id="border"></div>
+        <div class="seg" id="shape"></div>
+        <div class="row" id="oopts"><input type="number" id="outm" min="0" max="20" step="0.5" aria-label="Space between the figure edge and the frame, in mm"><span class="unit">mm between frame and figure edge</span></div>
+        <div class="row" id="ropts"><input type="number" id="radius" min="0.5" max="30" step="0.5" aria-label="Corner radius in mm"><span class="unit">mm corner radius</span></div>
+        <div class="seg" id="bscope"></div>
+        <div class="row" id="iopts"><input type="number" id="ipad" min="0" max="10" step="0.25" aria-label="Space between each image and its border, in mm"><span class="unit">mm between each image and its border</span></div>
+        <div class="row" id="bopts"><input type="number" id="bw" min="0.25" max="6" step="0.25" aria-label="Border width in points"><span class="unit">pt</span>
+          <input type="color" id="bpick" aria-label="Pick border colour"><input type="text" class="hex" id="bhex" maxlength="7" spellcheck="false" aria-label="Border colour as hex"></div>
+        <p class="hint" id="btip">Tip: drag a border on the figure to make it larger or smaller.</p>
+      </div></details>
+    </aside>
+    <section class="card proof" aria-label="Figure">
+      <div class="ph"><span class="size" id="size"></span><span class="px" id="pxs"></span><select id="page" aria-label="Preview the figure on a page" style="width:auto;min-width:200px;margin-left:auto"></select></div>
+      <div class="row" id="pv"><div class="seg" id="pcols" style="flex:0 0 auto"></div><div class="seg" id="fplace" style="flex:0 0 auto"></div><p class="hint" id="pagenote" style="flex:1 1 220px"></p><button class="btn" id="fitcol" hidden>Fit width to one column</button></div>
+      <div class="row viewbar"><button class="btn tg" id="tgrid" aria-pressed="false" title="Show a grid on screen (not exported)">▦ Grid</button><button class="btn tg" id="trulers" aria-pressed="false" title="Show rulers in mm on screen (not exported)">📏 Rulers</button></div>
+      <div class="stage" id="stage"><div class="rw" id="rw"><span class="rc"></span><canvas id="rtop" aria-hidden="true"></canvas><canvas id="rleft" aria-hidden="true"></canvas><canvas id="cv" aria-label="Figure preview"></canvas></div></div>
+      <div class="sel" id="sel"></div>
+      <div class="bgedit" id="bgedit" hidden></div>
+      <div class="bgedit" id="zoomedit" hidden></div>
+      <details class="qc" id="qc"><summary><b>Quality check</b><span id="qcbadge" class="badge"></span></summary>
+        <ul id="qclist"></ul>
+        <div class="row"><span class="unit">View as</span><div class="seg" id="vision" style="flex:1 1 auto"></div></div>
+        <div class="row"><button class="btn" id="loupebtn" aria-pressed="false">Loupe: inspect at print resolution</button><span class="hint" id="loupenote" style="flex:1 1 200px"></span></div>
+      </details>
+      <div class="exp">
+        <button class="btn main" data-ex="png">Export PNG</button>
+        <button class="btn" data-ex="pdf">PDF</button>
+        <button class="btn" data-ex="tif">TIFF</button>
+        <button class="btn" data-ex="pptx" title="Editable slide: each panel, label and caption as its own object">PowerPoint</button>
+        <button class="btn" data-ex="latex" title="Zip with a TikZ figure, a Beamer slide and the panel images">LaTeX</button>
+        <button class="btn" id="addimg">Add images</button>
+        <button class="btn" id="clear">Clear panels</button>
+      </div>
+      <p id="msg" role="status"></p>
+    </section>
+  </div>
+</div>
+<input type="file" id="file" accept="image/png,image/jpeg,image/svg+xml,image/webp,image/*" multiple>
+<div id="loupe" aria-hidden="true"><canvas id="lc"></canvas><span id="lcap"></span></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="cb-prot"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+  <filter id="cb-deut"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+  <filter id="cb-trit"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
+<footer class="foot"><span>PanelPress · MIT licence · by <a href="https://dotstefano.github.io/portfolio/" rel="noopener">Stefano Simonetti Macaya</a></span><span><a href="https://github.com/DotStefano/panelpress" rel="noopener">Source code</a> · <a href="https://github.com/DotStefano/panelpress/issues" rel="noopener">Report a problem</a></span></footer>
+<div class="drop" id="drop">Drop onto a panel to put the image there, or anywhere else to fill the empty panels</div>
+<script src="js/app.js"></script>
+<script>
+// Offline support on the published site (not inside previews)
+if ('serviceWorker' in navigator && (location.hostname.endsWith('github.io') || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

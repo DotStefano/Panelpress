@@ -1,0 +1,1303 @@
+{
+const $ = id => document.getElementById(id);
+const KEY = 'panelpress-v1';
+let downloads = null;
+try { window.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {}); } catch (e) {}
+const ACC = '#1d4e89';
+
+// Journal presets (mm), checked against each journal's figure guidelines in December 2026.
+const JOURNALS = {
+  nature: { name: 'Nature', widths: [['1 column', 89], ['1.5 columns', 120], ['2 columns', 183]], maxH: 170, src: 'https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/', note: 'Maximum height 170 mm, leaving room for the legend below.', checked: 'Dec 2026' },
+  cell: { name: 'Cell Press, 2-column journals', widths: [['1 column', 85], ['1.5 columns', 114], ['Full width', 174]], maxH: 200, src: 'https://www.cell.com/information-for-authors/figure-guidelines', note: 'Recommended maximum size 16.5 × 20 cm.', checked: 'Dec 2026' },
+  science: { name: 'Science', widths: [['1 column', 57], ['2 columns', 121], ['3 columns', 184]], maxH: null, src: 'https://www.science.org/content/page/instructions-preparing-revised-manuscript', note: 'Science states no maximum height.', checked: 'Dec 2026' },
+  plos: { name: 'PLOS', widths: [['Minimum', 66.8], ['Text column', 132], ['Maximum', 190.5]], maxH: 222.3, src: 'https://journals.plos.org/plosone/s/figures', note: 'Width 66.8 to 190.5 mm; maximum height 222.3 mm without the legend.', checked: 'Dec 2026' },
+  elsevier: { name: 'Elsevier', widths: [['1 column', 90], ['1.5 columns', 140], ['2 columns', 190]], maxH: null, src: 'https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing', note: 'Elsevier states no maximum height; some journals have their own rules.', checked: 'Dec 2026' },
+  custom: { name: 'Custom', widths: [], maxH: null, src: '', note: '' }
+};
+// Colour palettes. Nature: swatches sampled from the Nature Reviews artwork guide (raster, so values are close, not official codes).
+const PALETTES = {
+  nature: { name: 'Nature Reviews palette', note: 'Sampled from the Nature Reviews artwork guide for commissioned figures; hex values are close approximations. Nature uses neutral tone/grey backgrounds for context and the main accents for the key elements.', groups: [
+    ['Main background', [['Tone', ['#f7f5ee', '#e4dfcd', '#c6c2a6', '#a7a386', '#878365', '#605d48']], ['Grey', ['#e6e6ed', '#c8cdda', '#98a3b4', '#6e7a90', '#47556c', '#202f45']]]],
+    ['Main accents', [['Red', ['#facfcd', '#eda4a7', '#de6765', '#c93c3d', '#9b2422', '#73130e']], ['Blue', ['#c8e7fb', '#9ccbec', '#5699d1', '#0072b2', '#004d90', '#00285b']], ['Yellow', ['#fff1c2', '#f6dc89', '#ebc74f', '#cc9f28', '#9c7710', '#6a540b']]]],
+    ['Extended', [['Olive', ['#f4f1b3', '#dfdc66', '#c9c600', '#9aa40c', '#657719', '#334414']], ['Green', ['#d9e7c6', '#a0ca78', '#60b345', '#439431', '#1d702c', '#103a17']], ['Teal', ['#cce6ee', '#96d2d4', '#4abcbd', '#0099a3', '#006779', '#00364d']], ['Purple', ['#ebd6e9', '#d3a9d1', '#ba7bb4', '#a84d93', '#792873', '#46124f']], ['Orange', ['#fde0bd', '#fbc07e', '#f59943', '#ec6e00', '#b64e01', '#842f00']], ['Skin tones', ['#f8e6d6', '#ddbda3', '#bf987c', '#926956', '#744e3e', '#422a1c']]]]
+  ] },
+  okabe: { name: 'Okabe-Ito (colour-blind safe)', note: 'Okabe & Ito palette, readable with the common forms of colour blindness; recommended by Nature Methods "Points of view".', groups: [
+    ['', [['Okabe-Ito', ['#000000', '#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7']]]]
+  ] }
+};
+// Layouts: columns, rows and areas [row, col, rowSpan, colSpan]
+const LAYOUTS = {
+  '1': { c: 1, r: 1, a: [[0, 0, 1, 1]] },
+  '1x2': { c: 2, r: 1, a: [[0, 0, 1, 1], [0, 1, 1, 1]] },
+  '1x3': { c: 3, r: 1, a: [[0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1]] },
+  '2x1': { c: 1, r: 2, a: [[0, 0, 1, 1], [1, 0, 1, 1]] },
+  '2x2': { c: 2, r: 2, a: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1]] },
+  '2x3': { c: 3, r: 2, a: [[0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1], [1, 2, 1, 1]] },
+  '3x2': { c: 2, r: 3, a: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1], [2, 0, 1, 1], [2, 1, 1, 1]] },
+  'top': { c: 2, r: 2, a: [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]] },
+  'left': { c: 2, r: 2, a: [[0, 0, 2, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
+  'bot': { c: 2, r: 2, a: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 1, 2]] },
+  'free': { c: 1, r: 1, free: true, get a() { return st.free.map(() => [0, 0, 1, 1]); } } // panels placed by hand
+};
+const isFree = () => st.layout === 'free';
+
+// ---- Sample panels (vector drawings, so the tool opens in use) ----
+const svgUri = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+const SVGHEAD = '<svg xmlns="http://www.w3.org/2000/svg" width="560" height="280" viewBox="0 0 560 280" font-family="Arial" font-size="15" fill="#333"><rect width="560" height="280" fill="#fff"/>';
+function sampleLine() { // two smooth series over time
+  const path = (f, col) => { let d = ''; for (let t = 0; t <= 40; t++) { const x = 70 + t * 11.5, y = 230 - f(t / 40) * 190; d += (t ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); } return `<path d="${d}" fill="none" stroke="${col}" stroke-width="3"/>`; };
+  return svgUri(SVGHEAD + `<path d="M70 25V230H535" stroke="#333" fill="none"/>${path(t => 0.15 + 0.7 * (1 - Math.exp(-3 * t)), '#0072b2')}${path(t => 0.1 + 0.45 * t + 0.05 * Math.sin(9 * t), '#e69f00')}<text x="300" y="262" text-anchor="middle">Time</text><text x="60" y="34" text-anchor="end">1.0</text><text x="60" y="234" text-anchor="end">0</text><text x="430" y="72" fill="#0072b2">Group 1</text><text x="430" y="150" fill="#b07800">Group 2</text></svg>`);
+}
+function sampleBars() { // four categories with error bars
+  const v = [0.42, 0.68, 0.55, 0.81], e = [0.06, 0.08, 0.05, 0.07], cols = ['#0072b2', '#e69f00', '#009e73', '#cc79a7'];
+  const y = a => 230 - a * 200;
+  return svgUri(SVGHEAD + `<path d="M70 20V230H535" stroke="#333" fill="none"/>${v.map((a, i) => { const x = 110 + i * 105; return `<rect x="${x}" y="${y(a)}" width="60" height="${230 - y(a)}" fill="${cols[i]}"/><path d="M${x + 30} ${y(a + e[i])}V${y(a - e[i])}M${x + 20} ${y(a + e[i])}h20M${x + 20} ${y(a - e[i])}h20" stroke="#333" stroke-width="2"/><text x="${x + 30}" y="252" text-anchor="middle">${'ABCD'[i]}</text>`; }).join('')}<text x="60" y="34" text-anchor="end">1.0</text><text x="60" y="234" text-anchor="end">0</text></svg>`);
+}
+function sampleScatter() { // points with a fitted line
+  let sd = 11, pts = ''; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 120; i++) { const t = r(), noise = (r() + r() + r() - 1.5) * 0.18; const x = 80 + t * 440, yv = Math.min(1, Math.max(0, 0.15 + 0.7 * t + noise)); pts += `<circle cx="${x.toFixed(1)}" cy="${(230 - yv * 200).toFixed(1)}" r="4" fill="#009e73" fill-opacity=".75"/>`; }
+  return svgUri(SVGHEAD + `<path d="M70 20V230H535" stroke="#333" fill="none"/>${pts}<path d="M80 ${230 - 0.15 * 200}L520 ${230 - 0.85 * 200}" stroke="#333" stroke-width="2.5" stroke-dasharray="8 5"/><text x="300" y="262" text-anchor="middle">Predictor</text><text x="60" y="34" text-anchor="end">1.0</text><text x="60" y="234" text-anchor="end">0</text></svg>`);
+}
+
+// ---- State ----
+const GSTEP = 5; // on-screen grid spacing in mm
+const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle: 'A', lsize: 8, lpos: 'out', gap: 3, fit: 'contain', custom: [],
+  capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
+  fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
+  figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  imgs: [sampleLine(), sampleBars(), sampleScatter()] };
+let st = { ...DEF };
+const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.layout && LAYOUTS[s.layout]) st = migrate({ ...DEF, ...s }, s); if (!['rect', 'round'].includes(st.shape)) st.shape = 'rect'; } catch (e) {}
+const say = t => { $('msg').textContent = t; };
+const save = () => { commitSoon(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { say('The images are too large for the browser to remember; export before closing, or use Save project.'); } };
+// Undo history: snapshots share the (immutable) image strings, so they stay light
+const UNTRACKED = ['open', 'ptarget', 'tab', 'ui'];
+const clone = v => Array.isArray(v) ? v.map(clone) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, clone(b)])) : v;
+const stateKey = o => JSON.stringify(o, (key, v) => UNTRACKED.includes(key) ? undefined : typeof v === 'string' && v.length > 200 ? v.length + ':' + v.slice(-40) : v);
+let hist = [], hi = -1, commitT = null;
+function commit() { const key = stateKey(st); if (hi >= 0 && hist[hi].key === key) return; hist = hist.slice(0, hi + 1); hist.push({ key, st: clone(st) }); if (hist.length > 150) hist.shift(); hi = hist.length - 1; undoState(); }
+function commitSoon() { clearTimeout(commitT); commitT = setTimeout(commit, 400); }
+function undoState() { const u = document.getElementById('undo'), r = document.getElementById('redo'); if (u) u.disabled = hi <= 0; if (r) r.disabled = hi >= hist.length - 1; }
+function travel(d) {
+  clearTimeout(commitT); commit(); const j = hi + d; if (j < 0 || j >= hist.length) return;
+  hi = j; const keepOpen = st.open; st = { ...DEF, ...clone(hist[hi].st), open: keepOpen }; selected = -1; update(); undoState();
+  say(d < 0 ? 'Undone.' : 'Redone.');
+}
+const undoBtn = fn => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Undo'; b.style.marginLeft = '8px'; b.onclick = fn; $('msg').appendChild(b); };
+let selected = -1;
+
+// Image cache: data URL -> loaded HTMLImageElement
+const cache = new Map();
+function img(src) {
+  if (!src) return null;
+  if (cache.has(src)) return cache.get(src);
+  const im = new Image(); im.onload = () => { fitPending(); draw(); }; im.src = src; cache.set(src, im); return im;
+}
+const ready = im => im && im.complete && im.naturalWidth > 0;
+const ipadH = () => st.border !== 'none' && st.bscope !== 'all' && st.ipad ? 2 * (st.ipad + st.bw * PT) : 0;
+function extraH(i, w) { // label above + caption below + border padding, in mm, for a panel of width w
+  const lab = st.lpos === 'out' && hasLab() ? labH() + 0.6 : 0, pc = panelCapLines(i, w).length;
+  return lab + (pc ? LH(panelCapLines(i, w)) + 1.2 : 0) + ipadH();
+}
+function fitFreeH(i) { const f = st.free[i], im = img(st.imgs[i]); if (!f || !ready(im)) return false; f.h = Math.round(((f.w - ipadH()) * im.naturalHeight / im.naturalWidth + extraH(i, f.w)) * 4) / 4; return true; }
+function fitPending() { if (!isFree()) return; let ch = false; st.free.forEach((f, i) => { if (f.pending && fitFreeH(i)) { delete f.pending; ch = true; } }); if (ch) save(); }
+
+// ---- Text: wrapping captions (all sizes in mm) ----
+// Caption fonts: CSS stack for the canvas, name for PowerPoint, family for LaTeX
+const FONTS = { // [name, CSS stack, PowerPoint name, LaTeX family, Google Fonts family (loaded on demand) or null, group]
+  arial: ['Arial', 'Arial, Arimo, Helvetica, "Liberation Sans", sans-serif', 'Arial', 'sf', 'Arimo', 'Sans serif'],
+  helvetica: ['Helvetica', 'Helvetica, "Helvetica Neue", Arial, Arimo, sans-serif', 'Helvetica', 'sf', 'Arimo', 'Sans serif'],
+  calibri: ['Calibri', 'Calibri, Carlito, "Segoe UI", sans-serif', 'Calibri', 'sf', 'Carlito', 'Sans serif'],
+  segoe: ['Segoe UI', '"Segoe UI", "Noto Sans", sans-serif', 'Segoe UI', 'sf', 'Noto Sans', 'Sans serif'],
+  verdana: ['Verdana', 'Verdana, "DejaVu Sans", sans-serif', 'Verdana', 'sf', null, 'Sans serif'],
+  tahoma: ['Tahoma', 'Tahoma, Verdana, sans-serif', 'Tahoma', 'sf', null, 'Sans serif'],
+  trebuchet: ['Trebuchet MS', '"Trebuchet MS", sans-serif', 'Trebuchet MS', 'sf', null, 'Sans serif'],
+  gill: ['Gill Sans', '"Gill Sans", "Gill Sans MT", sans-serif', 'Gill Sans MT', 'sf', null, 'Sans serif'],
+  century: ['Century Gothic', '"Century Gothic", "URW Gothic", sans-serif', 'Century Gothic', 'sf', null, 'Sans serif'],
+  futura: ['Futura', 'Futura, "Century Gothic", sans-serif', 'Futura', 'sf', null, 'Sans serif'],
+  myriad: ['Myriad Pro', '"Myriad Pro", Myriad, sans-serif', 'Myriad Pro', 'sf', null, 'Sans serif'],
+  aptos: ['Aptos', 'Aptos, "Segoe UI", sans-serif', 'Aptos', 'sf', null, 'Sans serif'],
+  candara: ['Candara', 'Candara, sans-serif', 'Candara', 'sf', null, 'Sans serif'],
+  corbel: ['Corbel', 'Corbel, sans-serif', 'Corbel', 'sf', null, 'Sans serif'],
+  franklin: ['Franklin Gothic', '"Franklin Gothic Book", "Franklin Gothic", "Libre Franklin", sans-serif', 'Franklin Gothic Book', 'sf', 'Libre Franklin', 'Sans serif'],
+  lucida: ['Lucida Sans', '"Lucida Sans", "Lucida Grande", "Lucida Sans Unicode", sans-serif', 'Lucida Sans', 'sf', null, 'Sans serif'],
+  optima: ['Optima', 'Optima, Candara, sans-serif', 'Optima', 'sf', null, 'Sans serif'],
+  avenir: ['Avenir Next', '"Avenir Next", Avenir, sans-serif', 'Avenir Next', 'sf', null, 'Sans serif'],
+  frutiger: ['Frutiger', 'Frutiger, "Frutiger LT Std", sans-serif', 'Frutiger', 'sf', null, 'Sans serif'],
+  univers: ['Univers', 'Univers, "Univers LT Std", sans-serif', 'Univers', 'sf', null, 'Sans serif'],
+  dejavusans: ['DejaVu Sans', '"DejaVu Sans", Verdana, sans-serif', 'DejaVu Sans', 'sf', null, 'Sans serif'],
+  liberationsans: ['Liberation Sans', '"Liberation Sans", Arimo, Arial, sans-serif', 'Liberation Sans', 'sf', 'Arimo', 'Sans serif'],
+  roboto: ['Roboto', 'Roboto, sans-serif', 'Roboto', 'sf', 'Roboto', 'Sans serif'],
+  opensans: ['Open Sans', '"Open Sans", sans-serif', 'Open Sans', 'sf', 'Open Sans', 'Sans serif'],
+  lato: ['Lato', 'Lato, sans-serif', 'Lato', 'sf', 'Lato', 'Sans serif'],
+  inter: ['Inter', 'Inter, sans-serif', 'Inter', 'sf', 'Inter', 'Sans serif'],
+  sourcesans: ['Source Sans 3', '"Source Sans 3", sans-serif', 'Source Sans 3', 'sf', 'Source Sans 3', 'Sans serif'],
+  notosans: ['Noto Sans', '"Noto Sans", sans-serif', 'Noto Sans', 'sf', 'Noto Sans', 'Sans serif'],
+  firasans: ['Fira Sans', '"Fira Sans", sans-serif', 'Fira Sans', 'sf', 'Fira Sans', 'Sans serif'],
+  plexsans: ['IBM Plex Sans', '"IBM Plex Sans", sans-serif', 'IBM Plex Sans', 'sf', 'IBM Plex Sans', 'Sans serif'],
+  montserrat: ['Montserrat', 'Montserrat, sans-serif', 'Montserrat', 'sf', 'Montserrat', 'Sans serif'],
+  ptsans: ['PT Sans', '"PT Sans", sans-serif', 'PT Sans', 'sf', 'PT Sans', 'Sans serif'],
+  worksans: ['Work Sans', '"Work Sans", sans-serif', 'Work Sans', 'sf', 'Work Sans', 'Sans serif'],
+  nunitosans: ['Nunito Sans', '"Nunito Sans", sans-serif', 'Nunito Sans', 'sf', 'Nunito Sans', 'Sans serif'],
+  atkinson: ['Atkinson Hyperlegible', '"Atkinson Hyperlegible", sans-serif', 'Atkinson Hyperlegible', 'sf', 'Atkinson Hyperlegible', 'Sans serif'],
+  publicsans: ['Public Sans', '"Public Sans", sans-serif', 'Public Sans', 'sf', 'Public Sans', 'Sans serif'],
+  barlow: ['Barlow', 'Barlow, sans-serif', 'Barlow', 'sf', 'Barlow', 'Sans serif'],
+  raleway: ['Raleway', 'Raleway, sans-serif', 'Raleway', 'sf', 'Raleway', 'Sans serif'],
+  poppins: ['Poppins', 'Poppins, sans-serif', 'Poppins', 'sf', 'Poppins', 'Sans serif'],
+  ubuntu: ['Ubuntu', 'Ubuntu, sans-serif', 'Ubuntu', 'sf', 'Ubuntu', 'Sans serif'],
+  dmsans: ['DM Sans', '"DM Sans", sans-serif', 'DM Sans', 'sf', 'DM Sans', 'Sans serif'],
+  manrope: ['Manrope', 'Manrope, sans-serif', 'Manrope', 'sf', 'Manrope', 'Sans serif'],
+  figtree: ['Figtree', 'Figtree, sans-serif', 'Figtree', 'sf', 'Figtree', 'Sans serif'],
+  librefranklin: ['Libre Franklin', '"Libre Franklin", sans-serif', 'Libre Franklin', 'sf', 'Libre Franklin', 'Sans serif'],
+  times: ['Times New Roman', '"Times New Roman", Times, Tinos, "Liberation Serif", serif', 'Times New Roman', 'rm', 'Tinos', 'Serif'],
+  georgia: ['Georgia', 'Georgia, "Gelasio", serif', 'Georgia', 'rm', 'Gelasio', 'Serif'],
+  cambria: ['Cambria', 'Cambria, Caladea, serif', 'Cambria', 'rm', 'Caladea', 'Serif'],
+  garamond: ['Garamond', 'Garamond, "EB Garamond", "Adobe Garamond Pro", serif', 'Garamond', 'rm', 'EB Garamond', 'Serif'],
+  palatino: ['Palatino', '"Palatino Linotype", Palatino, "TeX Gyre Pagella", serif', 'Palatino Linotype', 'rm', null, 'Serif'],
+  bookantiqua: ['Book Antiqua', '"Book Antiqua", "Palatino Linotype", Palatino, serif', 'Book Antiqua', 'rm', null, 'Serif'],
+  baskerville: ['Baskerville', 'Baskerville, "Libre Baskerville", serif', 'Baskerville Old Face', 'rm', 'Libre Baskerville', 'Serif'],
+  constantia: ['Constantia', 'Constantia, Georgia, serif', 'Constantia', 'rm', null, 'Serif'],
+  hoefler: ['Hoefler Text', '"Hoefler Text", Garamond, serif', 'Hoefler Text', 'rm', null, 'Serif'],
+  didot: ['Didot', 'Didot, "Bodoni 72", "Playfair Display", serif', 'Didot', 'rm', 'Playfair Display', 'Serif'],
+  bodoni: ['Bodoni', '"Bodoni 72", "Bodoni MT", Bodoni, serif', 'Bodoni MT', 'rm', null, 'Serif'],
+  charter: ['Charter', 'Charter, "Bitstream Charter", "Charis SIL", serif', 'Charter', 'rm', 'Charis SIL', 'Serif'],
+  iowan: ['Iowan Old Style', '"Iowan Old Style", Palatino, serif', 'Iowan Old Style', 'rm', null, 'Serif'],
+  minion: ['Minion Pro', '"Minion Pro", Minion, "Crimson Pro", serif', 'Minion Pro', 'rm', 'Crimson Pro', 'Serif'],
+  dejavuserif: ['DejaVu Serif', '"DejaVu Serif", serif', 'DejaVu Serif', 'rm', null, 'Serif'],
+  liberationserif: ['Liberation Serif', '"Liberation Serif", Tinos, "Times New Roman", serif', 'Liberation Serif', 'rm', 'Tinos', 'Serif'],
+  sourceserif: ['Source Serif 4', '"Source Serif 4", serif', 'Source Serif 4', 'rm', 'Source Serif 4', 'Serif'],
+  merriweather: ['Merriweather', 'Merriweather, serif', 'Merriweather', 'rm', 'Merriweather', 'Serif'],
+  lora: ['Lora', 'Lora, serif', 'Lora', 'rm', 'Lora', 'Serif'],
+  ptserif: ['PT Serif', '"PT Serif", serif', 'PT Serif', 'rm', 'PT Serif', 'Serif'],
+  notoserif: ['Noto Serif', '"Noto Serif", serif', 'Noto Serif', 'rm', 'Noto Serif', 'Serif'],
+  plexserif: ['IBM Plex Serif', '"IBM Plex Serif", serif', 'IBM Plex Serif', 'rm', 'IBM Plex Serif', 'Serif'],
+  crimson: ['Crimson Pro', '"Crimson Pro", serif', 'Crimson Pro', 'rm', 'Crimson Pro', 'Serif'],
+  stix: ['STIX Two Text', '"STIX Two Text", serif', 'STIX Two Text', 'rm', 'STIX Two Text', 'Serif'],
+  charis: ['Charis SIL', '"Charis SIL", serif', 'Charis SIL', 'rm', 'Charis SIL', 'Serif'],
+  gentium: ['Gentium Book Plus', '"Gentium Book Plus", serif', 'Gentium Book Plus', 'rm', 'Gentium Book Plus', 'Serif'],
+  literata: ['Literata', 'Literata, serif', 'Literata', 'rm', 'Literata', 'Serif'],
+  spectral: ['Spectral', 'Spectral, serif', 'Spectral', 'rm', 'Spectral', 'Serif'],
+  newsreader: ['Newsreader', 'Newsreader, serif', 'Newsreader', 'rm', 'Newsreader', 'Serif'],
+  alegreya: ['Alegreya', 'Alegreya, serif', 'Alegreya', 'rm', 'Alegreya', 'Serif'],
+  cormorant: ['Cormorant Garamond', '"Cormorant Garamond", serif', 'Cormorant Garamond', 'rm', 'Cormorant Garamond', 'Serif'],
+  crimsontext: ['Crimson Text', '"Crimson Text", serif', 'Crimson Text', 'rm', 'Crimson Text', 'Serif'],
+  playfair: ['Playfair Display', '"Playfair Display", serif', 'Playfair Display', 'rm', 'Playfair Display', 'Serif'],
+  caslon: ['Libre Caslon Text', '"Libre Caslon Text", serif', 'Libre Caslon Text', 'rm', 'Libre Caslon Text', 'Serif'],
+  oldstandard: ['Old Standard TT', '"Old Standard TT", serif', 'Old Standard TT', 'rm', 'Old Standard TT', 'Serif'],
+  robotoslab: ['Roboto Slab', '"Roboto Slab", serif', 'Roboto Slab', 'rm', 'Roboto Slab', 'Slab serif'],
+  zillaslab: ['Zilla Slab', '"Zilla Slab", serif', 'Zilla Slab', 'rm', 'Zilla Slab', 'Slab serif'],
+  bitter: ['Bitter', 'Bitter, serif', 'Bitter', 'rm', 'Bitter', 'Slab serif'],
+  rockwell: ['Rockwell', 'Rockwell, "Roboto Slab", serif', 'Rockwell', 'rm', 'Roboto Slab', 'Slab serif'],
+  courier: ['Courier New', '"Courier New", Courier, Cousine, monospace', 'Courier New', 'tt', 'Cousine', 'Monospace'],
+  consolas: ['Consolas', 'Consolas, Inconsolata, monospace', 'Consolas', 'tt', 'Inconsolata', 'Monospace'],
+  robotomono: ['Roboto Mono', '"Roboto Mono", monospace', 'Roboto Mono', 'tt', 'Roboto Mono', 'Monospace'],
+  plexmono: ['IBM Plex Mono', '"IBM Plex Mono", monospace', 'IBM Plex Mono', 'tt', 'IBM Plex Mono', 'Monospace'],
+  sourcecode: ['Source Code Pro', '"Source Code Pro", monospace', 'Source Code Pro', 'tt', 'Source Code Pro', 'Monospace'],
+  menlo: ['Menlo', 'Menlo, Monaco, "DejaVu Sans Mono", monospace', 'Menlo', 'tt', null, 'Monospace'],
+  dejavumono: ['DejaVu Sans Mono', '"DejaVu Sans Mono", monospace', 'DejaVu Sans Mono', 'tt', null, 'Monospace'],
+  jetbrains: ['JetBrains Mono', '"JetBrains Mono", monospace', 'JetBrains Mono', 'tt', 'JetBrains Mono', 'Monospace'],
+  firacode: ['Fira Code', '"Fira Code", monospace', 'Fira Code', 'tt', 'Fira Code', 'Monospace'],
+  inconsolata: ['Inconsolata', 'Inconsolata, monospace', 'Inconsolata', 'tt', 'Inconsolata', 'Monospace']
+};
+// Is a font installed on this computer? (compare text widths with the generic fallbacks)
+const fontInstalled = (() => { const memo = {}; return name => { if (name in memo) return memo[name]; const c = MC0, t = 'mmmmmmmmmmlli1WQ@#'; let ok = false; for (const g of ['monospace', 'serif', 'sans-serif']) { c.font = `72px ${g}`; const a = c.measureText(t).width; c.font = `72px "${name}", ${g}`; if (c.measureText(t).width !== a) { ok = true; break; } } return (memo[name] = ok); }; })();
+const webLoaded = new Set();
+function loadFont(id) { // fetch the Google Fonts stand-in, unless the computer has the font itself
+  const f = FONTS[id]; if (!f || !f[4] || webLoaded.has(f[4])) return Promise.resolve();
+  if (f[4] === f[0] || !fontInstalled(f[0])) { // a web font, or a stand-in for a system font this computer lacks
+    webLoaded.add(f[4]);
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(f[4])}:ital,wght@0,400;0,700;1,400;1,700&display=swap`; document.head.appendChild(l);
+    return new Promise(res => { l.onload = () => Promise.all(['', 'bold ', 'italic ', 'italic bold '].map(v => document.fonts.load(`${v}20px "${f[4]}"`).catch(() => {}))).then(res); l.onerror = res; });
+  }
+  webLoaded.add(f[4]); return Promise.resolve();
+}
+function useFonts() { Promise.all([st.capfont, st.lfont, st.fnFont].map(loadFont)).then(() => { draw(); }); }
+function fontOptions(cur) {
+  const groups = {}; Object.entries(FONTS).forEach(([id, f]) => { (groups[f[5]] = groups[f[5]] || []).push([id, f]); });
+  return Object.entries(groups).map(([g, list]) => `<optgroup label="${g}">${list.map(([id, f]) => { const sys = !f[4] || f[4] !== f[0]; const miss = sys && !fontInstalled(f[0]); return `<option value="${id}"${id === cur ? ' selected' : ''}>${f[0]}${miss ? (f[4] ? ` · not installed, shown as ${f[4]}` : ' · not installed here') : ''}</option>`; }).join('')}</optgroup>`).join('');
+}
+const fnText = () => { const w = st.fnWord === 'none' ? '' : st.fnWord === 'custom' ? st.fnCustom.trim() : st.fnWord, n = String(st.fnNum || '').trim(); const core = [w, n].filter(Boolean).join(' '); return core ? core + (st.fnPunct || '') : ''; };
+const MC0 = document.createElement('canvas').getContext('2d');
+const capFont = () => (FONTS[st.capfont] || FONTS.arial)[1];
+function migrate(o, raw) { // older saves kept "Figure 1." inside the legend text: split it out once
+  if (raw && raw.fnWord === undefined && typeof o.figcap === 'string') {
+    const m = /^\s*((?:Supplementary\s+Figure|Extended\s+Data\s+Fig\.?|Figure|Fig\.?|Table|Graph))\s*(S?\d+[A-Za-z]?)\s*([.:|])?\s*/i.exec(o.figcap);
+    if (m) { const w = m[1].replace(/\s+/g, ' '), known = FNWORDS.find(x => x.toLowerCase() === w.toLowerCase()); o.fnWord = known || 'custom'; if (!known) o.fnCustom = w; o.fnNum = m[2]; o.fnPunct = m[3] || ''; o.figcap = o.figcap.slice(m[0].length); }
+    else o.fnWord = 'none';
+    o.fnFont = o.capfont || 'arial'; o.fnSize = o.capsize || 7;
+  }
+  return o;
+}
+const PT = 25.4 / 72, MC = document.createElement('canvas').getContext('2d');
+const capLH = () => st.capsize * PT * 1.25;
+function wrap(text, wMm, lead) { // lines of words {t, b, i, c, f, sz}; each line knows its height h (mm). lead = figure number, styled on its own
+  const body = { b: st.capB, i: st.capI, c: st.capCol, f: st.capfont, sz: st.capsize }, head = { b: st.leadB, i: st.leadI, c: st.leadCol, f: st.fnFont, sz: st.fnSize };
+  const words = [...(lead ? lead.split(/\s+/).filter(Boolean).map(t => ({ t, ...head })) : []), ...String(text || '').trim().split(/\s+/).filter(Boolean).map(t => ({ t, ...body }))];
+  if (!words.length) return [];
+  const width = w => { MC.font = wfont(w, 10); return MC.measureText(w.t).width / 10 / PT * 25.4 / 25.4; }; // in pt-units, converted below
+  const mmW = w => { MC.font = wfont(w, 100); return MC.measureText(w.t).width / 100; }, spaceW = w => { MC.font = wfont(w, 100); return MC.measureText(' ').width / 100; };
+  const lines = []; let line = [], lw = 0;
+  words.forEach(w => { const ww = mmW(w), sp = line.length ? spaceW(w) : 0; if (line.length && lw + sp + ww > wMm) { lines.push(line); line = []; lw = 0; } lw += (line.length ? spaceW(w) : 0) + ww; line.push(w); });
+  if (line.length) lines.push(line);
+  lines.forEach(l => { l.sz = Math.max(...l.map(w => w.sz)); l.h = l.sz * PT * 1.25; });
+  return lines;
+}
+const wfont = (w, pxPerMm) => `${w.i ? 'italic ' : ''}${w.b ? 'bold ' : ''}${w.sz * PT * pxPerMm}px ${(FONTS[w.f] || FONTS.arial)[1]}`;
+const LH = lines => lines.reduce((a, l) => a + l.h, 0);
+function drawLines(ctx, lines, x, y, k) { // x, y in mm (top of the first line); words share an alphabetic baseline per line
+  ctx.textBaseline = 'alphabetic'; let top = y;
+  lines.forEach(ln => { const base = (top + ln.sz * PT * 0.95) * k; let cx = x * k;
+    ln.forEach((w, j) => { ctx.font = wfont(w, k); ctx.fillStyle = w.c || '#000'; if (j) cx += ctx.measureText(' ').width; ctx.fillText(w.t, cx, base); cx += ctx.measureText(w.t).width; });
+    top += ln.h; });
+}
+const panelCaps = () => st.capmode === 'panel' || st.capmode === 'both';
+const figCap = () => (st.capmode === 'figure' || st.capmode === 'both') && (st.figcap.trim() !== '' || fnText() !== '');
+
+// ---- Geometry (all in mm) ----
+function labelText(i) {
+  const L = String.fromCharCode(65 + i), l = L.toLowerCase();
+  if (st.lstyle === 'custom') return (st.custom[i] ?? L);
+  return { A: L, a: l, '(A)': `(${L})`, '(a)': `(${l})`, '1': String(i + 1), '(1)': `(${i + 1})`, none: '' }[st.lstyle] ?? L;
+}
+const outer = () => st.border !== 'none' && st.bscope !== 'each'; // frame around the whole figure
+const margin = () => st.pad + (outer() ? st.outm + st.bw * PT + 1.5 : 0);  // white space outside the frame + inner space so panels do not touch it
+const figCapLines = () => figCap() ? wrap(st.figcap, st.w - 2 * margin(), fnText()) : [];
+const figCapH = () => { const l = figCapLines(); return l.length ? LH(l) + 2 : 0; };
+function areas() {
+  if (isFree()) return st.free.map(f => ({ x: f.x, y: f.y, w: f.w, h: f.h, r: 0, rs: 1 }));
+  const L = LAYOUTS[st.layout], g = st.gap, m = margin();
+  const cw = (st.w - 2 * m - g * (L.c - 1)) / L.c, ch = (st.h - 2 * m - figCapH() - g * (L.r - 1)) / L.r;
+  return L.a.map(([r, c, rs, cs]) => ({ x: m + c * (cw + g), y: m + r * (ch + g), w: cs * cw + (cs - 1) * g, h: rs * ch + (rs - 1) * g, r, rs }));
+}
+const hasLab = () => st.lstyle !== 'none' && !(st.lstyle === 'custom' && !st.custom.some((t, i) => i < LAYOUTS[st.layout].a.length && t !== ''));
+const labH = () => hasLab() ? st.lsize * PT * 1.15 : 0;
+const panelCapLines = (i, w) => panelCaps() ? wrap(st.caps[i] || '', w) : [];
+function imgBox(a, i) { // where the picture goes inside an area, after the label above and the caption below
+  let { x, y, w, h } = a;
+  if (st.lpos === 'out' && hasLab()) { const o = labH() + 0.6; y += o; h -= o; }
+  const pl = panelCapLines(i, w); if (pl.length) h -= LH(pl) + 1.2;
+  if (st.border !== 'none' && st.bscope !== 'all' && st.ipad) { const p = st.ipad + st.bw * PT; x += p; y += p; w -= 2 * p; h -= 2 * p; }
+  return { x, y, w: Math.max(w, 1), h: Math.max(h, 1) };
+}
+
+function fitRect(b, im, i) { // where an image is drawn inside its box, and which part of it (zoomed in when the panel has a crop)
+  const ir = im.naturalWidth / im.naturalHeight, br = b.w / b.h;
+  let dw, dh, sx = 0, sy = 0, sw = im.naturalWidth, sh = im.naturalHeight;
+  if (st.fit === 'contain') { if (ir > br) { dw = b.w; dh = b.w / ir; } else { dh = b.h; dw = b.h * ir; } }
+  else { dw = b.w; dh = b.h; if (ir > br) { sw = sh * br; sx = (im.naturalWidth - sw) / 2; } else { sh = sw / br; sy = (im.naturalHeight - sh) / 2; } }
+  const z = i != null && st.zoom[i];
+  if (z && z.s > 1) { const nw = sw / z.s, nh = sh / z.s; sx = Math.min(sx + sw - nw, Math.max(sx, z.x * im.naturalWidth - nw / 2)); sy = Math.min(sy + sh - nh, Math.max(sy, z.y * im.naturalHeight - nh / 2)); sw = nw; sh = nh; }
+  return { x: b.x + (b.w - dw) / 2, y: b.y + (st.fit === 'contain' ? (b.h - dh) / 2 : 0), w: dw, h: dh, sx, sy, sw, sh };
+}
+const imgFrame = r => ({ x: r.x - st.ipad, y: r.y - st.ipad, w: r.w + 2 * st.ipad, h: r.h + 2 * st.ipad });
+// ---- Drawing (shared by preview and export) ----
+function shapePath(ctx, x, y, w, h, shape, r) { // r in px
+  ctx.beginPath();
+  r = shape === 'round' ? Math.max(0, Math.min(r, w / 2, h / 2)) : 0;
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
+}
+// Border drawn inside the given box. Width is in points; the preview never draws it thinner than 1 screen pixel.
+function frame(ctx, x, y, w, h, k, preview) {
+  const real = st.bw * PT * k, lw = preview ? Math.max(real, 1) : real, rad = st.radius * k;
+  const unit = Math.max(real, 0.18 * k); // dash rhythm follows the true line width, same look in preview and export
+  ctx.save(); ctx.strokeStyle = st.bcol; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+  if (st.border === 'dashed') ctx.setLineDash([unit * 4, unit * 2.5]);
+  if (st.border === 'dotted') { ctx.lineCap = 'round'; ctx.setLineDash([0.001, unit * 2.4]); }
+  if (st.border === 'double') {
+    const t = Math.max(lw / 3, preview ? 1 : 0); ctx.lineWidth = t;
+    shapePath(ctx, x + t / 2, y + t / 2, w - t, h - t, st.shape, rad); ctx.stroke();
+    const g = Math.max(lw, t * 3);
+    shapePath(ctx, x + g - t / 2, y + g - t / 2, w - 2 * g + t, h - 2 * g + t, st.shape, Math.max(rad - g, 0)); ctx.stroke();
+  } else { ctx.lineWidth = lw; shapePath(ctx, x + lw / 2, y + lw / 2, w - lw, h - lw, st.shape, rad); ctx.stroke(); }
+  ctx.restore();
+}
+function paint(ctx, k, preview) { // k = pixels per mm
+  const W = st.w * k, H = st.h * k;
+  ctx.fillStyle = st.bg; ctx.fillRect(0, 0, W, H);
+  const gridLines = clip => { // on-screen grid; clip = area in mm to limit it to one panel
+    ctx.save(); if (clip) { ctx.beginPath(); ctx.rect(clip.x * k, clip.y * k, clip.w * k, clip.h * k); ctx.clip(); }
+    ctx.strokeStyle = 'rgba(29,78,137,.22)'; ctx.lineWidth = 1;
+    for (let x = GSTEP; x < st.w; x += GSTEP) { ctx.beginPath(); ctx.moveTo(Math.round(x * k) + .5, 0); ctx.lineTo(Math.round(x * k) + .5, H); ctx.stroke(); }
+    for (let y = GSTEP; y < st.h; y += GSTEP) { ctx.beginPath(); ctx.moveTo(0, Math.round(y * k) + .5); ctx.lineTo(W, Math.round(y * k) + .5); ctx.stroke(); }
+    ctx.restore();
+  };
+  if (preview && st.grid) gridLines(); // behind the panels
+  areas().forEach((a, i) => {
+    const b = imgBox(a, i), im = img(st.imgs[i]);
+    const pb = st.pmode === 'same' ? st.pall : st.pbg[i];
+    if (pb) { ctx.fillStyle = pb; ctx.fillRect(a.x * k, a.y * k, a.w * k, a.h * k); }
+    if (ready(im)) {
+      const r = fitRect(b, im, i), f0 = imgFrame(r);
+      const clip = st.border !== 'none' && st.bscope !== 'all' && st.shape === 'round'; // keep the picture's corners inside a rounded border
+      ctx.save(); if (clip) { shapePath(ctx, f0.x * k, f0.y * k, f0.w * k, f0.h * k, 'round', st.radius * k); ctx.clip(); }
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(im, r.sx, r.sy, r.sw, r.sh, r.x * k, r.y * k, r.w * k, r.h * k);
+      ctx.restore();
+      if (st.border !== 'none' && st.bscope !== 'all') { const f = imgFrame(r); frame(ctx, f.x * k, f.y * k, f.w * k, f.h * k, k, preview); }
+    } else if (preview) {
+      ctx.fillStyle = '#f3f5f7'; ctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = '#9fb3c8'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(b.x * k + 1, b.y * k + 1, b.w * k - 2, b.h * k - 2); ctx.setLineDash([]);
+      ctx.fillStyle = ACC; ctx.font = `600 ${Math.max(12, 3.2 * k)}px "Source Sans 3", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Click or drop an image', (b.x + b.w / 2) * k, (b.y + b.h / 2) * k); ctx.textAlign = 'left';
+    }
+    const pl = panelCapLines(i, a.w);
+    if (pl.length) drawLines(ctx, pl, a.x, b.y + b.h + 1.2, k);
+    const t = labelText(i);
+    if (t) {
+      ctx.fillStyle = '#000'; ctx.textBaseline = 'top';
+      ctx.font = `${st.labI ? 'italic ' : ''}${st.labB ? 'bold ' : ''}${st.lsize * PT * k}px ${(FONTS[st.lfont] || FONTS.arial)[1]}`;
+      const pad = st.lpos === 'in' ? 1 : 0;
+      ctx.fillText(t, (a.x + pad) * k, (a.y + pad) * k);
+    }
+    if (preview && st.grid && st.gfront[i]) gridLines(a); // this panel asked for the grid in front
+    if (preview && i === selected && !isFree()) { ctx.strokeStyle = '#2a7f62'; ctx.lineWidth = 3; ctx.strokeRect(a.x * k + 1.5, a.y * k + 1.5, a.w * k - 3, a.h * k - 3); }
+  });
+  const fl = figCapLines();
+  if (fl.length) { const m = margin(); drawLines(ctx, fl, m, st.h - m - LH(fl), k); }
+  if (outer()) { const o = st.outm * k; frame(ctx, o, o, W - 2 * o, H - 2 * o, k, preview); }
+}
+const cv = $('cv'); let k = 1;
+let qcT = null; const qcSoon = () => { clearTimeout(qcT); qcT = setTimeout(renderQC, 120); };
+// Paper sizes (mm) for the page preview
+const PAGES = { none: ['Figure only'], a4: ['A4 · 210 × 297 mm', 210, 297], letter: ['US Letter · 216 × 279 mm', 215.9, 279.4], oficio: ['Oficio · 216 × 330 mm', 216, 330], legal: ['US Legal · 216 × 356 mm', 215.9, 355.6], a5: ['A5 · 148 × 210 mm', 148, 210] };
+const PM = 12.7, LINE = 4.2, CGAP = 5; // page margin (0.5 in, as in journal layouts), text line pitch (~10 pt) and column gap, in mm
+let org = { x: 0, y: 0, s: 1 }; // where the figure sits on the canvas, in mm, and its preview scale
+function textLines(ctx, x, y, w, n, k, seed) { // grey bars standing in for body text
+  let s = seed;
+  ctx.fillStyle = '#d8dce1';
+  for (let i = 0; i < n; i++) {
+    s = s * 16807 % 2147483647;
+    const lw = i === n - 1 ? w * (0.35 + (s % 40) / 100) : w * (0.9 + (s % 10) / 100);
+    ctx.fillRect(x * k, (y + i * LINE) * k, Math.min(lw, w) * k, 1.5 * k);
+  }
+}
+let rulerAt = null; // pointer position in figure mm, marked on the rulers
+function drawRulers() {
+  if (!st.rulers) return;
+  const dpr = window.devicePixelRatio || 1, W = parseFloat(cv.style.width), H = parseFloat(cv.style.height), T = 20, css = getComputedStyle(document.documentElement);
+  const ink = getComputedStyle($('pxs')).color || '#5b6772', bgc = getComputedStyle(document.querySelector('.proof')).backgroundColor || '#fff';
+  const pm = k * org.s; // screen px per figure mm
+  const step = pm >= 4 ? 1 : pm >= 1.6 ? 2 : 5, labEvery = pm >= 3 ? 10 : pm >= 1.2 ? 20 : 50;
+  [['rtop', W, T, true], ['rleft', T, H, false]].forEach(([id, w, h, horiz]) => {
+    const c = $(id); c.style.width = w + 'px'; c.style.height = h + 'px'; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = bgc; x.fillRect(0, 0, w, h);
+    x.strokeStyle = ink; x.fillStyle = ink; x.lineWidth = 1; x.font = '10px "Source Sans 3", sans-serif'; x.textBaseline = 'top';
+    const len = horiz ? w : h, o = (horiz ? org.x : org.y) * k, from = Math.ceil(-o / pm / step) * step, to = Math.floor((len - o) / pm);
+    for (let v = from; v <= to; v += step) {
+      const pos = Math.round(o + v * pm) + .5, big = v % labEvery === 0, mid = v % 5 === 0, tl = big ? T * .55 : mid ? T * .35 : T * .2;
+      x.beginPath(); if (horiz) { x.moveTo(pos, T); x.lineTo(pos, T - tl); } else { x.moveTo(T, pos); x.lineTo(T - tl, pos); } x.stroke();
+      if (big) { if (horiz) x.fillText(String(v), pos + 2, 1); else { x.save(); x.translate(1, pos + 2); x.rotate(Math.PI / 2); x.textBaseline = 'bottom'; x.fillText(String(v), 0, 0); x.restore(); } }
+    }
+    x.fillRect(horiz ? 0 : T - 1, horiz ? T - 1 : 0, horiz ? w : 1, horiz ? 1 : h);
+    if (rulerAt) { const v = horiz ? rulerAt.x : rulerAt.y, pos = o + v * pm; x.fillStyle = '#d6336c'; if (horiz) x.fillRect(pos - .75, 0, 1.5, T); else x.fillRect(0, pos - .75, T, 1.5); }
+  });
+}
+function draw() {
+  qcSoon();
+  const stage = $('stage'), cs = getComputedStyle(stage);
+  const RS = st.rulers ? 20 : 0, availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - RS;
+  const narrow = window.innerWidth <= 900; // settings stack below: keep the sticky preview short
+  const availH = (narrow ? Math.max(150, window.innerHeight * 0.3) : Math.max(220, window.innerHeight - 300)) - RS;
+  const P = PAGES[st.page] || PAGES.none, onPage = P.length > 1;
+  const CW = onPage ? P[1] : st.w, CH = onPage ? P[2] : st.h;
+  k = Math.min(availW / CW, availH / CH);
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = CW * k + 'px'; cv.style.height = CH * k + 'px';
+  cv.width = Math.round(CW * k * dpr); cv.height = Math.round(CH * k * dpr);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!onPage) { org = { x: 0, y: 0, s: 1 }; $('fitcol').hidden = true; paint(ctx, k, true); overlay(ctx, k); $('pagenote').textContent = ''; drawRulers(); return; }
+  // Page with text block in one or two columns
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW * k, CH * k);
+  const tw = CW - 2 * PM, colW = (tw - CGAP) / 2, rx = PM + colW + CGAP;
+  const two = st.pcols === 2, place = st.fplace || (st.w <= colW + 0.5 ? 'col' : 'span');
+  const inCol = two && place === 'col', sc = inCol && st.w > colW ? colW / st.w : 1; // a wide figure is shown reduced, as the journal would print it
+  const fw = st.w * sc, fh = st.h * sc, fy = PM + 3 * LINE;
+  if (two) { textLines(ctx, PM, PM, colW, 3, k, 11); textLines(ctx, rx, PM, colW, 3, k, 17); } else textLines(ctx, PM, PM, tw, 3, k, 11);
+  const fx = inCol ? PM : PM + Math.max(0, (tw - fw) / 2);
+  org = { x: fx, y: fy, s: sc };
+  ctx.save(); ctx.translate(fx * k, fy * k); paint(ctx, k * sc, true); overlay(ctx, k * sc); ctx.restore();
+  if (fw > tw) { ctx.strokeStyle = '#b5461a'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.strokeRect(PM * k, PM * k, tw * k, (CH - 2 * PM) * k); ctx.setLineDash([]); }
+  let capY = fy + fh + 3; const capW = inCol ? colW : Math.min(fw, tw);
+  if (!figCap()) { // grey stand-in for the legend set in the text
+    ctx.fillStyle = '#9aa3ad'; ctx.fillRect(fx * k, capY * k, Math.min(18, capW) * k, 1.6 * k);
+    textLines(ctx, fx + 20, capY, Math.max(capW - 20, 10), 1, k, 3); textLines(ctx, fx, capY + LINE, capW, 2, k, 5);
+    capY += 3 * LINE;
+  }
+  const after = capY + 2, rows = y0 => Math.max(0, Math.floor((CH - PM - y0) / LINE));
+  if (inCol) { textLines(ctx, rx, fy, colW, rows(fy), k, 7); textLines(ctx, PM, after, colW, rows(after), k, 9); }
+  else if (two) { textLines(ctx, PM, after, colW, rows(after), k, 9); textLines(ctx, rx, after, colW, rows(after), k, 7); }
+  else textLines(ctx, PM, after, tw, rows(after), k, 13);
+  const fill = Math.round(100 * fh / (CH - 2 * PM));
+  drawRulers();
+  $('fitcol').hidden = sc === 1; $('fitcol').dataset.w = Math.floor(colW * 10) / 10;
+  $('pagenote').textContent = sc < 1 ? `Reduced to ${Math.round(sc * 100)}% to fit one ${Math.floor(colW * 10) / 10} mm column: this is how the journal would print it, with smaller text and thinner lines.`
+    : fw > tw ? `The figure (${st.w} mm) is wider than this page's text block (${tw.toFixed(1)} mm with ${PM} mm margins).`
+    : fh + 3 * LINE > CH - 2 * PM ? 'The figure and its legend do not fit the height of this page.'
+    : `${inCol ? 'Sits in one of two columns' : two ? 'Spans both columns' : st.w < tw - 0.5 ? 'Centred in the text column' : 'Fills the text column'} and uses ${fill}% of the usable page height. ${PM} mm margins; grey bars stand for body text at about 10 pt.`;
+}
+
+// ---- Controls ----
+const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const segBtns = (el, opts, cur, key) => { $(el).innerHTML = opts.map(([v, l, t]) => `<button data-v="${v}" aria-pressed="${String(cur) === String(v)}"${t ? ` title="${t}" aria-label="${t}"` : ''}>${l}</button>`).join(''); $(el).dataset.key = key; };
+const ico = d => `<svg class="ico" viewBox="0 0 32 20" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  none: ico('<path d="M6 4l20 12M26 4L6 16" stroke-width="1.6"/>'),
+  solid: ico('<path d="M3 10h26" stroke-width="2.4"/>'),
+  dashed: ico('<path d="M3 10h26" stroke-width="2.4" stroke-dasharray="6 4"/>'),
+  dotted: ico('<path d="M4 10h25" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 5"/>'),
+  double: ico('<path d="M3 7h26M3 13h26" stroke-width="1.6"/>'),
+  rect: ico('<rect x="7" y="3" width="18" height="14" stroke-width="2"/>'),
+  round: ico('<rect x="7" y="3" width="18" height="14" rx="5" stroke-width="2"/>'),
+  col1: ico('<rect x="8" y="3" width="16" height="14" stroke-width="1.6"/><path d="M11 7h10M11 10h10M11 13h7" stroke-width="1.4"/>'),
+  col2: ico('<rect x="6" y="3" width="20" height="14" stroke-width="1.6"/><path d="M9 7h6M9 10h6M9 13h5M17 7h6M17 10h6M17 13h4" stroke-width="1.4"/>'),
+  incol: ico('<rect x="6" y="3" width="20" height="14" stroke-width="1.4"/><rect x="8" y="5" width="7" height="5" fill="currentColor" stroke="none"/><path d="M17 6h7M17 9h7M17 12h7M8 13h7" stroke-width="1.2"/>'),
+  span: ico('<rect x="6" y="3" width="20" height="14" stroke-width="1.4"/><rect x="8" y="5" width="16" height="5" fill="currentColor" stroke="none"/><path d="M8 13h7M17 13h7" stroke-width="1.2"/>')
+};
+const GRIDBACK = '<svg class="ico" viewBox="0 0 32 20" aria-hidden="true"><path d="M3 5h12M3 10h12M3 15h12M6 2v16M11 2v16" stroke-width="1" opacity=".55"/><rect x="9" y="4" width="20" height="13" rx="1.5" fill="currentColor" fill-opacity=".9" stroke="none"/></svg><span>Grid behind</span>';
+const GRIDFRONT = '<svg class="ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="9" y="4" width="20" height="13" rx="1.5" fill="currentColor" fill-opacity=".35" stroke="none"/><path d="M3 5h26M3 10h26M3 15h26M6 2v16M12 2v16M18 2v16M24 2v16" stroke-width="1"/></svg><span>Grid in front</span>';
+const FREEICON = '<svg viewBox="-1 -1 42 28"><rect x="1" y="2" width="17" height="11" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><rect x="21" y="6" width="17" height="18" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><rect x="4" y="16" width="12" height="8" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><path d="M19.5 0v26" stroke="#d6336c" stroke-dasharray="2 1.5"/></svg>';
+const layIcon = L => { const g = 2, cw = (40 - g * (L.c - 1)) / L.c, ch = (26 - g * (L.r - 1)) / L.r; return `<svg viewBox="-1 -1 42 28">${L.a.map(([r, c, rs, cs]) => `<rect x="${c * (cw + g)}" y="${r * (ch + g)}" width="${cs * cw + (cs - 1) * g}" height="${rs * ch + (rs - 1) * g}" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/>`).join('')}</svg>`; };
+function applyTabs() {
+  if (st.ui === 'simple' && st.tab === 'style') st.tab = 'layout';
+  $('aside').dataset.tab = st.tab; $('aside').classList.toggle('simple', st.ui === 'simple');
+  document.querySelectorAll('[data-tabbtn]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tabbtn === st.tab)));
+  segBtns('uimode', [['simple', 'Simple'], ['advanced', 'All options']], st.ui, 'uimode');
+}
+function renderControls() {
+  applyTabs();
+  const J = JOURNALS[st.journal], n = LAYOUTS[st.layout].a.length;
+  $('journal').innerHTML = Object.entries(JOURNALS).map(([id, j]) => `<option value="${id}"${id === st.journal ? ' selected' : ''}>${j.name}${j.widths.length ? ` (${j.widths.map(w => w[1]).join(' / ')} mm${j.maxH ? ` · max height ${j.maxH}` : ''})` : ''}</option>`).join('');
+  $('widths').style.display = J.widths.length ? '' : 'none';
+  segBtns('widths', J.widths.map(([l, mm]) => [mm, `${l} · ${mm}`]), st.w, 'w');
+  $('page').innerHTML = Object.entries(PAGES).map(([id, p]) => `<option value="${id}"${id === st.page ? ' selected' : ''}>${id === 'none' ? p[0] : 'On page: ' + p[0]}</option>`).join('');
+  $('pv').style.display = st.page === 'none' ? 'none' : '';
+  { const P = PAGES[st.page]; const colW = P.length > 1 ? (P[1] - 2 * PM - CGAP) / 2 : 0; const eff = st.fplace || (st.w <= colW + 0.5 ? 'col' : 'span');
+    $('fplace').style.display = st.pcols === 2 ? '' : 'none';
+    segBtns('fplace', [['col', ICON.incol, 'Figure in one column'], ['span', ICON.span, 'Figure across both columns']], eff, 'fplace'); }
+  segBtns('pcols', [[1, ICON.col1, 'Single-column page'], [2, ICON.col2, 'Two-column page']], st.pcols, 'pcols');
+  $('w').value = st.w; $('h').value = st.h;
+  const over = J.maxH && st.h > J.maxH;
+  $('hmax').className = 'hint' + (over ? ' warn' : '');
+  $('hmax').textContent = over ? `Exceeds this journal's maximum height of ${J.maxH} mm.` : (J.note || 'No maximum height set.');
+  $('src').innerHTML = J.src ? `Sizes from the <a href="${J.src}" target="_blank" rel="noopener">${J.name.split(',')[0]} figure guidelines</a>, checked ${J.checked}.` : '';
+  const kb = d => Math.round((Math.round(st.w / 25.4 * d) * Math.round(st.h / 25.4 * d) * 3 + 180) / 1024).toLocaleString('en');
+  $('dpi').innerHTML = [[300, 'photos'], [600, 'combination'], [1200, 'line art']].map(([d, use]) => `<option value="${d}"${d === st.dpi ? ' selected' : ''}>${d} dpi · ${use} (TIFF ${kb(d)} KB)</option>`).join('');
+  sizeCheck();
+  $('lays').innerHTML = Object.entries(LAYOUTS).map(([id, L]) => id === 'free' ? `<button data-lay="free" aria-pressed="${isFree()}" aria-label="Free layout" title="Free layout: place panels by hand">${FREEICON}</button>` : `<button data-lay="${id}" aria-pressed="${id === st.layout}" aria-label="Layout with ${L.a.length} panels">${layIcon(L)}</button>`).join('');
+  $('freehint').style.display = isFree() ? '' : 'none';
+  $('tgrid').setAttribute('aria-pressed', String(!!st.grid)); $('trulers').setAttribute('aria-pressed', String(!!st.rulers)); $('rw').classList.toggle('on', !!st.rulers);
+  segBtns('snap', [[true, 'Snap to grid'], [false, 'No snap']], st.snap, 'snap');
+  segBtns('guides', [[true, 'Smart guides'], [false, 'No guides']], st.guides, 'guides');
+  $('snaprow').style.display = isFree() ? '' : 'none';
+  segBtns('lstyle', [['A', 'A'], ['a', 'a'], ['(A)', '(A)'], ['(a)', '(a)'], ['1', '1'], ['(1)', '(1)'], ['custom', 'Custom'], ['none', 'None']], st.lstyle, 'lstyle');
+  $('custom').style.display = st.lstyle === 'custom' ? '' : 'none';
+  if (st.lstyle === 'custom' && !$('custom').contains(document.activeElement)) $('custom').innerHTML = Array.from({ length: n }, (_, i) => `<label>${i + 1}<input type="text" data-ci="${i}" maxlength="12" value="${esc(st.custom[i] ?? String.fromCharCode(65 + i))}" aria-label="Label for panel ${i + 1}"></label>`).join('');
+  segBtns('lpos', [['out', 'Above'], ['in', 'Inside']], st.lpos, 'lpos');
+  $('lsize').value = st.lsize; $('gap').value = st.gap; $('pad').value = st.pad;
+  segBtns('capmode', [['none', 'None'], ['panel', 'Per panel'], ['figure', 'Figure legend'], ['both', 'Both']], st.capmode, 'capmode');
+  $('capsz').style.display = st.capmode === 'none' ? 'none' : '';
+  const showFig = st.capmode === 'figure' || st.capmode === 'both';
+  $('ctblock').style.display = st.capmode === 'none' ? 'none' : ''; $('fnblock').style.display = showFig ? '' : 'none';
+  $('cthead').textContent = showFig ? (panelCaps() ? 'Caption text (legend and panel captions)' : 'Caption text') : 'Panel caption text';
+  $('fnword').innerHTML = [...FNWORDS.map(w => [w, w]), ['custom', 'Custom…'], ['none', 'No word, number only']].map(([v, l]) => `<option value="${esc(v)}"${v === st.fnWord ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  $('fncustom').style.display = st.fnWord === 'custom' ? '' : 'none'; if (document.activeElement !== $('fncustom')) $('fncustom').value = st.fnCustom;
+  if (document.activeElement !== $('fnnum')) $('fnnum').value = st.fnNum;
+  $('fnpunct').innerHTML = [['.', 'Figure 1.'], [':', 'Figure 1:'], [' |', 'Figure 1 |'], [' —', 'Figure 1 —'], ['', 'Figure 1']].map(([v, l]) => `<option value="${esc(v)}"${v === st.fnPunct ? ' selected' : ''}>${esc(l.replace('Figure 1', '1'))}</option>`).join('');
+  $('fnfont').innerHTML = fontOptions(st.fnFont); $('fnsize').value = st.fnSize;
+  $('fnprev').textContent = fnText() ? `Shows as "${fnText()}" followed by the legend text.` : 'No figure number: the legend starts with its text.';
+  $('lfont').innerHTML = fontOptions(st.lfont);
+  $('capfont').innerHTML = fontOptions(st.capfont);
+  $('capcol').value = st.capCol; $('leadcol').value = st.leadCol;
+  document.querySelectorAll('[data-cs]').forEach(b => b.setAttribute('aria-pressed', String(!!st[b.dataset.cs]))); $('capsize').value = st.capsize;
+  $('pcaps').style.display = panelCaps() ? '' : 'none';
+  if (panelCaps() && !$('pcaps').contains(document.activeElement)) $('pcaps').innerHTML = Array.from({ length: n }, (_, i) => `<label><b>${esc(labelText(i) || i + 1)}</b><textarea data-pc="${i}" rows="2" aria-label="Caption for panel ${i + 1}">${esc(st.caps[i] || '')}</textarea></label>`).join('');
+  $('fcapw').style.display = st.capmode === 'figure' || st.capmode === 'both' ? '' : 'none';
+  if (document.activeElement !== $('figcap')) $('figcap').value = st.figcap;
+  segBtns('fit', [['contain', 'Whole image'], ['cover', 'Fill and crop']], st.fit, 'fit');
+  segBtns('border', ['none', 'solid', 'dashed', 'dotted', 'double'].map((v, i) => [v, ICON[v], ['No border', 'Solid line', 'Dashed line', 'Dotted line', 'Double line'][i]]), st.border, 'border');
+  segBtns('shape', [['rect', ICON.rect, 'Square corners'], ['round', ICON.round, 'Rounded corners']], st.shape, 'shape');
+  segBtns('bscope', [['all', 'Whole figure'], ['each', 'Each image'], ['both', 'Both']], st.bscope, 'bscope');
+  const nob = st.border === 'none';
+  ['shape', 'bscope', 'bopts'].forEach(id => { $(id).style.display = nob ? 'none' : ''; });
+  $('oopts').style.display = outer() ? '' : 'none'; $('outm').value = st.outm;
+  $('ropts').style.display = !nob && st.shape === 'round' ? '' : 'none'; $('radius').value = st.radius;
+  $('iopts').style.display = !nob && st.bscope !== 'all' ? '' : 'none'; $('ipad').value = st.ipad;
+  $('btip').style.display = nob ? 'none' : '';
+  $('bgpick').value = st.bg; if (document.activeElement !== $('bghex')) { $('bghex').value = st.bg; $('bghex').classList.remove('bad'); }
+  segBtns('pmode', [['same', 'Same for all panels'], ['each', 'Each panel']], st.pmode, 'pmode');
+  const PAL = allPals();
+  if (st.pal !== 'none' && !PAL[st.pal]) st.pal = 'none';
+  $('pal').innerHTML = `<option value="none"${st.pal === 'none' ? ' selected' : ''}>None</option>` + Object.entries(PAL).map(([id, P]) => `<option value="${id}"${id === st.pal ? ' selected' : ''}>${esc(P.name)}</option>`).join('') + '<option value="__add">+ Add your own palette…</option>';
+  const pOn = st.pal !== 'none';
+  $('ptarget').style.display = pOn ? '' : 'none';
+  const tg = [['fig', 'Figure background'], ['all', 'All panels'], ...(st.pmode === 'each' && st.psel.length ? [['sel', `Selected panels (${st.psel.map(i => labelText(i) || i + 1).join(', ')})`]] : []), ...Array.from({ length: n }, (_, i) => [String(i), `Panel ${labelText(i) || i + 1}`]), ['bcol', 'Border colour']];
+  if (!tg.some(t => t[0] === st.ptarget)) st.ptarget = 'fig';
+  $('ptarget').innerHTML = tg.map(([v, l]) => `<option value="${v}"${v === st.ptarget ? ' selected' : ''}>Apply to: ${l}</option>`).join('');
+  const curCol = targetColor();
+  $('swatches').innerHTML = !pOn ? '' : PAL[st.pal].groups.map(([g, rows]) => (g ? `<h4>${g}</h4>` : '') + rows.map(([rn, cols]) => `<div class="sr${cols.length > 6 ? ' c8' : ''}"><span>${rn}</span>${cols.map(c => `<button data-sw="${c}" style="background:${c}" title="${rn} ${c}" aria-label="${rn} ${c}" aria-pressed="${c === curCol}"></button>`).join('')}</div>`).join('')).join('');
+  $('palnote').innerHTML = !pOn ? '' : esc(PAL[st.pal].note) + (st.pal.startsWith('u') ? ' <a href="#" id="delpal">Delete this palette</a>' : '');
+  $('pbgs').innerHTML = st.pmode === 'same'
+    ? `<label style="grid-column:1/-1"><b style="min-width:4.5em;font-weight:400;color:var(--soft)">All panels</b><input type="color" data-pall="1" value="${st.pall || st.bg}" aria-label="Background of all panels">${st.pall ? '<button data-pallx="1" title="Use the figure background" aria-label="Reset panel background">×</button>' : '<span class="unit">same as figure</span>'}</label>`
+    : (() => { st.psel = st.psel.filter(x => x < n); const ns = st.psel.length;
+      return Array.from({ length: n }, (_, i) => `<label><button class="chip" data-ps="${i}" aria-pressed="${st.psel.includes(i)}" title="Select panel ${i + 1} to colour it together with others">${esc(labelText(i) || i + 1)}</button><input type="color" data-pb="${i}" value="${st.pbg[i] || st.bg}" aria-label="Background of panel ${i + 1}">${st.pbg[i] ? `<button data-pbx="${i}" title="Use the figure background" aria-label="Reset panel ${i + 1} background">×</button>` : '<span class="unit">same</span>'}</label>`).join('')
+        + `<div class="selrow"><span class="unit">${ns ? `${ns} selected` : 'Click letters to select panels that share a colour'}</span>${ns ? `<input type="color" data-psc="1" value="${st.pbg[st.psel[0]] || st.bg}" aria-label="Background of the selected panels"><button data-psx="1">Clear colour</button>` : ''}<button data-psa="1">${ns === n ? 'Select none' : 'Select all'}</button></div>`; })();
+  $('bw').value = st.bw; $('bpick').value = st.bcol; if (document.activeElement !== $('bhex')) { $('bhex').value = st.bcol; $('bhex').classList.remove('bad'); }
+  const px = v => Math.round(v / 25.4 * st.dpi);
+  $('size').textContent = `${st.w} × ${st.h} mm`;
+  $('pxs').textContent = `${px(st.w).toLocaleString('en')} × ${px(st.h).toLocaleString('en')} px at ${st.dpi} dpi`;
+  const lsNames = { A: 'A, B, C', a: 'a, b, c', '(A)': '(A), (B)', '(a)': '(a), (b)', '1': '1, 2, 3', '(1)': '(1), (2)', custom: 'Custom', none: 'None' };
+  const bNames = { none: 'None', solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted', double: 'Double' };
+  const cur = { journal: J.name, size: `${st.w} × ${st.h} mm`, dpi: `${st.dpi} dpi`, layout: isFree() ? `Free · ${n} panels` : `${n} panels`,
+    labels: st.lstyle === 'none' ? 'None' : `${lsNames[st.lstyle]} · ${(FONTS[st.lfont] || FONTS.arial)[0]} ${st.lsize} pt`,
+    caps: st.capmode === 'none' ? 'None' : `${{ panel: 'Per panel', figure: fnText() || 'Legend', both: (fnText() || 'Legend') + ' + panels' }[st.capmode]} · ${(FONTS[st.capfont] || FONTS.arial)[0]} ${st.capsize} pt`,
+    bg: st.bg + ((st.pmode === 'same' ? st.pall : st.pbg.slice(0, n).some(Boolean)) ? ' · panels' : ''), gap: `${st.gap} mm · edge ${st.pad} mm`, fit: st.fit === 'contain' ? 'Whole' : 'Cropped',
+    border: nob ? 'None' : `${bNames[st.border]} · ${{ all: 'figure', each: 'each image', both: 'both' }[st.bscope]}` };
+  document.querySelectorAll('details.grp').forEach(d => { $('cur-' + d.dataset.g).textContent = cur[d.dataset.g] || ''; });
+  renderSel();
+}
+function renderSel() {
+  const n = LAYOUTS[st.layout].a.length, filled = st.imgs.slice(0, n).filter(Boolean).length;
+  if (selected < 0 || selected >= n) { $('sel').innerHTML = `<span class="hint">${filled} of ${n} panels have an image. Drag PNGs from a folder onto a panel (transparent PNGs show the background colour behind them). ${isFree() ? 'Drag panels to place them; ◀ ▶ on a selected panel changes its letter.' : 'Drag a panel onto another to reorder (hold Alt to swap), or select it and use ◀ ▶.'}</span>`; return; }
+  const t = labelText(selected) || `${selected + 1}`, f = isFree() && st.free[selected];
+  const pos = f ? `<span class="px">x ${f.x.toFixed(1)} · y ${f.y.toFixed(1)} · ${f.w.toFixed(1)} × ${f.h.toFixed(1)} mm</span>` : '';
+  $('sel').innerHTML = `<b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="rep">${st.imgs[selected] ? 'Replace image' : 'Add image'}</button>${st.imgs[selected] && !isFree() ? '<button class="btn" id="rem">Remove image</button>' : ''}${isFree() ? '<button class="btn" id="delp">Delete panel</button>' : ''}${st.imgs[selected] ? `<button class="btn" id="zoomb" title="Zoom into part of the image">🔍 Crop / zoom</button>` : ''}${isFree() ? alignBar() : ''}${st.imgs[selected] ? `<button class="btn" id="bgr" title="Make the image background transparent">✂ Remove background</button>` : ''}<button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}" title="${st.gfront[selected] ? 'Grid is drawn over this panel: click to put it behind' : 'Grid is behind this panel: click to draw it over'}">${st.gfront[selected] ? GRIDFRONT : GRIDBACK}</button><button class="btn" id="desel">Done</button>`;
+}
+function update() { renderControls(); draw(); save(); }
+// ---- Crop / zoom inside a panel ----
+let zoomE = null; // {i}
+function openZoom(i) {
+  if (bgE) closeBgEdit(true);
+  zoomE = { i, start: st.zoom[i] ? { ...st.zoom[i] } : null }; if (!st.zoom[i]) st.zoom[i] = { s: 1, x: 0.5, y: 0.5 };
+  const el = $('zoomedit'); el.hidden = false;
+  el.innerHTML = `<div class="row"><b>Crop / zoom · panel ${esc(labelText(i) || i + 1)}</b><span class="hint" style="flex:1 1 200px">Drag the image on the figure to choose the part to show.</span></div>
+    <div class="row"><span class="unit" style="min-width:6em">Zoom</span><input type="range" id="zs" min="100" max="500" step="5" value="${Math.round(st.zoom[i].s * 100)}" aria-label="Zoom"><span class="unit" id="zsv">${Math.round(st.zoom[i].s * 100)}%</span></div>
+    <div class="row"><button class="btn main" id="zok">Done</button><button class="btn" id="zreset">Reset</button><button class="btn" id="zcancel">Cancel</button></div>`;
+  cv.style.cursor = 'grab'; draw();
+}
+function closeZoom(keep) {
+  if (!zoomE) return; const E = zoomE; zoomE = null; $('zoomedit').hidden = true; $('zoomedit').innerHTML = ''; cv.style.cursor = '';
+  if (!keep) st.zoom[E.i] = E.start; else if (st.zoom[E.i] && st.zoom[E.i].s <= 1) st.zoom[E.i] = null;
+  update(); if (keep) say('Crop saved. The quality check shows the resolution that is left after zooming.');
+}
+$('zoomedit').addEventListener('input', e => { if (e.target.id === 'zs' && zoomE) { st.zoom[zoomE.i].s = +e.target.value / 100; $('zsv').textContent = e.target.value + '%'; draw(); } });
+$('zoomedit').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !zoomE) return;
+  if (b.id === 'zok') closeZoom(true);
+  if (b.id === 'zcancel') closeZoom(false);
+  if (b.id === 'zreset') { st.zoom[zoomE.i] = { s: 1, x: 0.5, y: 0.5 }; $('zs').value = 100; $('zsv').textContent = '100%'; draw(); }
+});
+// ---- Align and distribute (free layout) ----
+const multi = new Set(); // extra panels selected with Shift+click
+function alignBar() {
+  const n = new Set([selected, ...multi]).size;
+  const I = (d, t) => `<svg class="ico" viewBox="0 0 32 20" aria-hidden="true">${d}</svg>`;
+  const B = (v, t, d) => `<button class="btn ab" data-al="${v}" title="${t}" aria-label="${t}">${I(d)}</button>`;
+  return `<span class="abar">${B('l', n > 1 ? 'Align left edges' : 'Align to the left margin', '<path d="M5 2v16" stroke-width="1.6"/><rect x="7" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="7" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('c', n > 1 ? 'Align centres' : 'Centre horizontally', '<path d="M16 2v16" stroke-width="1.6"/><rect x="8" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="11" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('r', n > 1 ? 'Align right edges' : 'Align to the right margin', '<path d="M27 2v16" stroke-width="1.6"/><rect x="9" y="4" width="16" height="4" fill="currentColor" stroke="none"/><rect x="15" y="11" width="10" height="4" fill="currentColor" stroke="none"/>')}${B('t', n > 1 ? 'Align top edges' : 'Align to the top margin', '<path d="M6 3h20" stroke-width="1.6"/><rect x="8" y="5" width="5" height="12" fill="currentColor" stroke="none"/><rect x="17" y="5" width="5" height="7" fill="currentColor" stroke="none"/>')}${B('m', n > 1 ? 'Align middles' : 'Centre vertically', '<path d="M6 10h20" stroke-width="1.6"/><rect x="8" y="3" width="5" height="14" fill="currentColor" stroke="none"/><rect x="17" y="6" width="5" height="8" fill="currentColor" stroke="none"/>')}${B('b', n > 1 ? 'Align bottom edges' : 'Align to the bottom margin', '<path d="M6 17h20" stroke-width="1.6"/><rect x="8" y="3" width="5" height="12" fill="currentColor" stroke="none"/><rect x="17" y="8" width="5" height="7" fill="currentColor" stroke="none"/>')}${B('dh', 'Distribute horizontally: equal gaps', '<rect x="3" y="5" width="5" height="10" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="5" height="10" fill="currentColor" stroke="none"/><rect x="24" y="5" width="5" height="10" fill="currentColor" stroke="none"/>')}${B('dv', 'Distribute vertically: equal gaps', '<rect x="10" y="1" width="12" height="4" fill="currentColor" stroke="none"/><rect x="10" y="8" width="12" height="4" fill="currentColor" stroke="none"/><rect x="10" y="15" width="12" height="4" fill="currentColor" stroke="none"/>')}${B('sw', 'Same width as the first selected panel', '<rect x="4" y="3" width="24" height="5" fill="currentColor" stroke="none"/><rect x="4" y="12" width="24" height="5" fill="none"/>')}</span><span class="hint">${n > 1 ? `${n} panels selected` : 'Shift+click to select more panels'}</span>`;
+}
+function alignPanels(how) {
+  const ids = [...new Set([selected, ...multi])].filter(i => st.free[i]); if (!ids.length) return;
+  const F = st.free, m = margin(), H = st.h - figCapH();
+  const sel = ids.length > 1, minX = Math.min(...ids.map(i => F[i].x)), maxX = Math.max(...ids.map(i => F[i].x + F[i].w)), minY = Math.min(...ids.map(i => F[i].y)), maxY = Math.max(...ids.map(i => F[i].y + F[i].h));
+  const L = sel ? minX : m, R2 = sel ? maxX : st.w - m, T = sel ? minY : m, Bt = sel ? maxY : H - m;
+  const grp = ids;
+  if (how === 'l') ids.forEach(i => F[i].x = L); if (how === 'r') ids.forEach(i => F[i].x = R2 - F[i].w); if (how === 'c') ids.forEach(i => F[i].x = (L + R2) / 2 - F[i].w / 2);
+  if (how === 't') ids.forEach(i => F[i].y = T); if (how === 'b') ids.forEach(i => F[i].y = Bt - F[i].h); if (how === 'm') ids.forEach(i => F[i].y = (T + Bt) / 2 - F[i].h / 2);
+  if (how === 'sw') { const w = F[ids[0]].w; ids.slice(1).forEach(i => { F[i].w = w; fitFreeH(i); }); }
+  if (how === 'dh' || how === 'dv') {
+    if (grp.length < 3) { say('Distributing needs three or more panels (Shift+click to select them).'); return; }
+    const x = how === 'dh' ? 'x' : 'y', w = how === 'dh' ? 'w' : 'h', o = [...grp].sort((a, b) => F[a][x] - F[b][x]);
+    const first = F[o[0]][x], last = F[o[o.length - 1]][x] + F[o[o.length - 1]][w], total = o.reduce((s2, i) => s2 + F[i][w], 0), gap = (last - first - total) / (o.length - 1);
+    let pos = first; o.forEach(i => { F[i][x] = pos; pos += F[i][w] + gap; });
+  }
+  ids.concat(grp).forEach(i => { ['x', 'y', 'w', 'h'].forEach(q => F[i][q] = +F[i][q].toFixed(2)); });
+  update(); say({ l: 'Aligned left.', c: 'Centred.', r: 'Aligned right.', t: 'Aligned top.', m: 'Aligned middle.', b: 'Aligned bottom.', dh: 'Equal horizontal gaps.', dv: 'Equal vertical gaps.', sw: 'Same width.' }[how]);
+}
+// ---- Background removal: makes the plot's background colour transparent ----
+function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+async function cutBackground(src, tol, mode, i, pick) { // pick: {color: '#rrggbb' or null, seed: {fx, fy} or null}
+  const im = await loadImg(src); let W = im.naturalWidth, H = im.naturalHeight;
+  if (isVector(src)) { const a = areas()[i], need = Math.ceil((a ? a.w : 90) / 25.4 * Math.max(st.dpi, 300)); const sc = Math.max(1, need / W); W = Math.round(W * sc); H = Math.round(H * sc); }
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0, W, H);
+  const D = ctx.getImageData(0, 0, W, H), d = D.data, N = W * H;
+  // background = most common colour along the border
+  const votes = new Map(); const vote = q => { const o = q * 4; if (d[o + 3] < 128) return; const key = (d[o] >> 3) + ',' + (d[o + 1] >> 3) + ',' + (d[o + 2] >> 3); const v = votes.get(key) || { n: 0, o }; v.n++; votes.set(key, v); };
+  for (let x = 0; x < W; x += Math.max(1, W >> 7)) { vote(x); vote((H - 1) * W + x); } for (let y = 0; y < H; y += Math.max(1, H >> 7)) { vote(y * W); vote(y * W + W - 1); }
+  let bg;
+  if (pick && pick.color) bg = [1, 3, 5].map(j => parseInt(pick.color.slice(j, j + 2), 16));
+  else { if (!votes.size) return { src, note: 'The background is already transparent.' }; const top = [...votes.values()].sort((a, b) => b.n - a.n)[0].o; bg = [d[top], d[top + 1], d[top + 2]]; }
+  const dist = q => { const o = q * 4; return Math.max(Math.abs(d[o] - bg[0]), Math.abs(d[o + 1] - bg[1]), Math.abs(d[o + 2] - bg[2])); };
+  const gone = new Uint8Array(N);
+  if (mode === 'all') { for (let q = 0; q < N; q++) if (dist(q) <= tol) gone[q] = 1; }
+  else { // flood from the edges (or from the clicked point), so the same colour elsewhere stays
+    const stack = new Int32Array(N); let sp = 0; const push = q => { if (!gone[q] && dist(q) <= tol) { gone[q] = 1; stack[sp++] = q; } };
+    if (mode === 'area' && pick && pick.seed) { const sx = Math.min(W - 1, Math.max(0, Math.floor(pick.seed.fx * W))), sy = Math.min(H - 1, Math.max(0, Math.floor(pick.seed.fy * H))); const q0 = sy * W + sx; gone[q0] = 1; stack[sp++] = q0; }
+    else { for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); } }
+    while (sp) { const q = stack[--sp], x = q % W; if (x > 0) push(q - 1); if (x < W - 1) push(q + 1); if (q >= W) push(q - W); if (q < N - W) push(q + W); }
+  }
+  let removed = 0;
+  for (let q = 0; q < N; q++) {
+    const o = q * 4;
+    if (gone[q]) { d[o + 3] = 0; removed++; continue; }
+    const x = q % W, edge = (x > 0 && gone[q - 1]) || (x < W - 1 && gone[q + 1]) || (q >= W && gone[q - W]) || (q < N - W && gone[q + W]);
+    if (!edge) continue; // soften the outline: separate the background colour from anti-aliased edge pixels
+    let a = 0; for (let ch = 0; ch < 3; ch++) { const v = d[o + ch], b = bg[ch]; a = Math.max(a, v > b ? (v - b) / (255 - b || 1) : (b - v) / (b || 1)); }
+    a = Math.min(1, Math.max(a, 0.02));
+    for (let ch = 0; ch < 3; ch++) d[o + ch] = Math.max(0, Math.min(255, Math.round((d[o + ch] - (1 - a) * bg[ch]) / a)));
+    d[o + 3] = Math.round(d[o + 3] * a);
+  }
+  ctx.putImageData(D, 0, 0);
+  const hex = '#' + bg.map(v => v.toString(16).padStart(2, '0')).join('');
+  return { src: c.toDataURL('image/png'), bg: hex, pct: Math.round(100 * removed / N), vector: isVector(src) };
+}
+let bgE = null; // background editor: {i, base, tol, mode}
+function openBgEdit(i) {
+  bgE = { i, base: st.orig[i] || st.imgs[i], tol: 24, mode: 'edges', startImg: st.imgs[i], startOrig: st.orig[i] || null };
+  const el = $('bgedit'); el.hidden = false;
+  el.innerHTML = `<div class="row"><b>Remove background · panel ${esc(labelText(i) || i + 1)}</b><span class="hint" id="bginfo" style="flex:1 1 200px"></span></div>
+    <div class="row"><span class="unit" style="min-width:6em">Colour</span><input type="color" id="bgcol" value="#ffffff" aria-label="Colour to make transparent"><button class="btn" id="bgpickbtn" aria-pressed="false" title="Click a colour on the figure">🎯 Pick from image</button><button class="btn" id="bgauto" aria-pressed="true" title="Use the colour around the edges">Auto</button></div>
+    <div class="row"><span class="unit" style="min-width:6em">Tolerance</span><input type="range" id="bgtol" min="0" max="120" step="1" value="${bgE.tol}" aria-label="Tolerance"><span class="unit" id="bgtolv">${bgE.tol}</span></div>
+    <div class="row"><div class="seg" id="bgmode" style="flex:1 1 auto"></div></div>
+    <p class="hint">Outside only: the colour around the plot. Clicked area: only the region you picked. Everywhere: that colour wherever it appears, like PowerPoint's "Set transparent colour".</p>
+    <div class="row"><button class="btn main" id="bgok">Done</button><button class="btn" id="bgcancel">Cancel</button>${st.orig[i] ? '<button class="btn" id="bgrestore">Restore original</button>' : ''}</div>`;
+  bgModes(); runBg();
+}
+let bgT = null;
+function runBg() {
+  clearTimeout(bgT); const E = bgE;
+  bgT = setTimeout(async () => {
+    if (!E || E !== bgE) return; $('bginfo').textContent = 'Working…';
+    try {
+      const r = await cutBackground(E.base, E.tol, E.mode, E.i, { color: E.color, seed: E.seed }); if (E !== bgE) return;
+      if (r.note) { $('bginfo').textContent = r.note; return; }
+      st.imgs[E.i] = r.src; if (!st.orig[E.i]) st.orig[E.i] = E.base; draw();
+      $('bginfo').innerHTML = `Removing <span class="sw" style="background:${r.bg}"></span> ${r.bg} · ${r.pct}% of the image made transparent.${r.vector ? ' The SVG became a PNG at print resolution.' : ''}`;
+    } catch (err) { $('bginfo').textContent = 'This image could not be processed.'; }
+  }, 120);
+}
+function closeBgEdit(keep) {
+  if (!bgE) return; const E = bgE; bgE = null; $('bgedit').hidden = true; $('bgedit').innerHTML = '';
+  if (!keep) { st.imgs[E.i] = E.startImg; st.orig[E.i] = E.startOrig; }
+  update(); say(keep ? 'Background removed. Use "Restore original" (or Ctrl+Z) to bring it back.' : 'Background kept.');
+}
+function bgModes() { segBtns('bgmode', [['edges', 'Outside only'], ...(bgE.seed ? [['area', 'Clicked area']] : []), ['all', 'Everywhere']], bgE.mode, 'bgmode'); }
+function syncBgPick() { if (!bgE) return; $('bgauto').setAttribute('aria-pressed', String(!bgE.color)); if (bgE.color) $('bgcol').value = bgE.color; }
+async function pickBg(e) { // sample the original image under the pointer
+  const E = bgE, p = mm(e), A = areas(), a = A[E.i]; if (!a) return;
+  const shown = img(st.imgs[E.i]); if (!ready(shown)) return;
+  const r = fitRect(imgBox(a, E.i), shown, E.i);
+  if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) { say(`Click inside panel ${labelText(E.i) || E.i + 1}'s image.`); return; }
+  const fx = (r.sx + (p.x - r.x) / r.w * r.sw) / shown.naturalWidth, fy = (r.sy + (p.y - r.y) / r.h * r.sh) / shown.naturalHeight;
+  const base = await loadImg(E.base), c = document.createElement('canvas'), W = isVector(E.base) ? Math.max(base.naturalWidth, 1200) : base.naturalWidth, H = Math.round(W * base.naturalHeight / base.naturalWidth);
+  c.width = W; c.height = H; const ctx = c.getContext('2d'); ctx.drawImage(base, 0, 0, W, H);
+  const px = ctx.getImageData(Math.min(W - 1, Math.floor(fx * W)), Math.min(H - 1, Math.floor(fy * H)), 1, 1).data;
+  if (px[3] < 10) { say('That spot is already transparent.'); return; }
+  E.color = '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join(''); E.seed = { fx, fy };
+  E.picking = false; $('bgpickbtn').setAttribute('aria-pressed', 'false'); cv.style.cursor = '';
+  if (E.mode === 'edges') E.mode = 'all'; syncBgPick(); bgModes(); runBg(); say(`Picked ${E.color}. Choose "Clicked area" to remove only that region.`);
+}
+$('bgedit').addEventListener('change', e => { if (e.target.id === 'bgcol' && bgE) { bgE.color = e.target.value; bgE.seed = null; if (bgE.mode === 'area') bgE.mode = 'all'; syncBgPick(); bgModes(); runBg(); } });
+$('bgedit').addEventListener('input', e => { if (e.target.id === 'bgtol' && bgE) { bgE.tol = +e.target.value; $('bgtolv').textContent = bgE.tol; runBg(); } });
+$('bgedit').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !bgE) return;
+  if (b.parentElement.id === 'bgmode') { bgE.mode = b.dataset.v; bgModes(); runBg(); return; }
+  if (b.id === 'bgpickbtn') { bgE.picking = !bgE.picking; b.setAttribute('aria-pressed', String(bgE.picking)); cv.style.cursor = bgE.picking ? 'crosshair' : ''; say(bgE.picking ? `Click the colour to remove on panel ${labelText(bgE.i) || bgE.i + 1}.` : ''); return; }
+  if (b.id === 'bgauto') { bgE.color = null; bgE.seed = null; if (bgE.mode === 'area') bgE.mode = 'edges'; syncBgPick(); bgModes(); runBg(); return; }
+  if (b.id === 'bgok') closeBgEdit(true);
+  if (b.id === 'bgcancel') closeBgEdit(false);
+  if (b.id === 'bgrestore') { const i = bgE.i, o = st.orig[i]; bgE = null; $('bgedit').hidden = true; st.imgs[i] = o; st.orig[i] = null; update(); say('Original image restored.'); }
+});
+const isVector = src => /^data:image\/svg/i.test(src || '');
+const isJpeg = src => /^data:image\/jpe?g/i.test(src || '');
+function quality() { // findings about sharpness and legibility: [{lv: 'ok'|'warn'|'bad', t, d}]
+  const out = [], A = areas(), names = i => labelText(i) || `${i + 1}`, target = st.dpi, minPpi = Math.min(300, target);
+  const shrink = org.s < 1 ? org.s : 1;
+  A.forEach((a, i) => {
+    const im = img(st.imgs[i]); if (!st.imgs[i] || !ready(im)) return;
+    const r = fitRect(imgBox(a, i), im, i);
+    if (isVector(st.imgs[i])) { out.push({ lv: 'ok', t: `Panel ${names(i)}: vector (SVG), sharp at any size.` }); return; }
+    const ppi = Math.min(r.sw / (r.w / 25.4), r.sh / (r.h / 25.4)), need = Math.ceil(r.w / 25.4 * target);
+    const src = `${Math.round(r.sw)} × ${Math.round(r.sh)} px used`;
+    if (ppi >= target * 0.97) out.push({ lv: 'ok', t: `Panel ${names(i)}: ${Math.round(ppi)} ppi at print size.`, d: src });
+    else if (ppi >= minPpi * 0.97) out.push({ lv: 'warn', t: `Panel ${names(i)}: ${Math.round(ppi)} ppi, below the ${target} dpi you export at.`, d: `${src}. Fine for photos; line art and text inside the plot look best at ${target} ppi: export it at least ${need.toLocaleString('en')} px wide.` });
+    else out.push({ lv: 'bad', t: `Panel ${names(i)}: only ${Math.round(ppi)} ppi. It will look blurry in print.`, d: `${src}. Export the plot again at least ${need.toLocaleString('en')} px wide (e.g. ggsave(..., width = ${(r.w / 25.4).toFixed(2)}, units = "in", dpi = ${target})), or make the panel smaller.` });
+    if (isJpeg(st.imgs[i])) out.push({ lv: 'warn', t: `Panel ${names(i)} is a JPEG.`, d: 'JPEG compression blurs lines and text around the edges; use PNG, TIFF or SVG for plots.' });
+  });
+  const txt = [];
+  if (hasLab()) txt.push(['Panel labels', st.lsize]);
+  if (st.capmode !== 'none') txt.push(['Captions', st.capsize]);
+  txt.forEach(([nm, pt]) => { const eff = pt * shrink; if (eff < 5) out.push({ lv: 'bad', t: `${nm}: ${eff.toFixed(1)} pt in print, below the 5 pt minimum most journals accept.`, d: shrink < 1 ? `The page preview reduces the figure to ${Math.round(shrink * 100)}%.` : '' }); else if (eff < 6) out.push({ lv: 'warn', t: `${nm}: ${eff.toFixed(1)} pt in print, readable but small (Nature asks 5–7 pt).` }); else out.push({ lv: 'ok', t: `${nm}: ${eff.toFixed(1)} pt in print.` }); });
+  if (shrink < 1) out.push({ lv: 'warn', t: `In this page view the figure is printed at ${Math.round(shrink * 100)}%: text and lines inside your plots shrink too.`, d: 'Make the plots for the final column width, or use "Fit width to one column".' });
+  if (st.border !== 'none' && st.bw * shrink < 0.25) out.push({ lv: 'warn', t: `Border ${(st.bw * shrink).toFixed(2)} pt: thinner than 0.25 pt may vanish in print.` });
+  if (!A.some((_, i) => st.imgs[i])) out.push({ lv: 'warn', t: 'No images yet.' });
+  out.push({ lv: 'info', t: 'PDF export: text, borders and backgrounds are vector (sharp at any zoom); images are embedded at the export resolution.', d: 'Fonts are embedded as Liberation Sans, Serif or Mono, which have the same metrics as Arial, Times New Roman and Courier New.' });
+  return out;
+}
+function renderQC() {
+  const q = quality(), bad = q.filter(x => x.lv === 'bad').length, warn = q.filter(x => x.lv === 'warn').length;
+  $('qcbadge').className = 'badge' + (bad ? ' bad' : warn ? ' warn' : '');
+  $('qcbadge').textContent = bad ? `${bad} problem${bad > 1 ? 's' : ''}${warn ? ` · ${warn} warning${warn > 1 ? 's' : ''}` : ''}` : warn ? `${warn} warning${warn > 1 ? 's' : ''}` : 'All sharp';
+  $('qclist').innerHTML = q.map(x => `<li class="${x.lv}"><i>${{ ok: '✓', warn: '!', bad: '✕', info: 'i' }[x.lv]}</i><span>${esc(x.t)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</span></li>`).join('');
+}
+// Colour-vision preview (on screen only)
+let vision = 'normal';
+function renderVision() { segBtns('vision', [['normal', 'Normal'], ['deut', 'Deuteranopia'], ['prot', 'Protanopia'], ['trit', 'Tritanopia'], ['grey', 'Greyscale']], vision, 'vision'); cv.style.filter = vision === 'normal' ? '' : vision === 'grey' ? 'grayscale(1)' : `url(#cb-${vision})`; }
+
+document.querySelector('.set').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tabbtn) { st.tab = b.dataset.tabbtn; applyTabs(); save(); return; }
+  if (b.parentElement.id === 'uimode') { st.ui = b.dataset.v; applyTabs(); save(); return; }
+  if (b.dataset.cs) { st[b.dataset.cs] = !st[b.dataset.cs]; return update(); }
+  if (b.dataset.lay) {
+    const toFree = b.dataset.lay === 'free' && !isFree();
+    if (toFree) st.free = areas().map(a => ({ x: +a.x.toFixed(2), y: +a.y.toFixed(2), w: +a.w.toFixed(2), h: +a.h.toFixed(2) }));
+    st.layout = b.dataset.lay; selected = -1; update();
+    if (toFree) say('Free layout: panels start where they were. Drag to move them, drag the corner handle to resize.');
+    return;
+  }
+  const key = b.parentElement.dataset.key; if (!key || b.dataset.v == null) return;
+  if (key === 'pmode' && b.dataset.v === 'each' && st.pall) { const n = LAYOUTS[st.layout].a.length; for (let i = 0; i < n; i++) if (!st.pbg[i]) st.pbg[i] = st.pall; }
+  st[key] = ['w', 'dpi'].includes(key) ? +b.dataset.v : ['grid', 'snap', 'guides'].includes(key) ? b.dataset.v === 'true' : b.dataset.v; update();
+});
+$('fplace').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.fplace = b.dataset.v; update(); });
+$('fitcol').addEventListener('click', () => { const cw = +$('fitcol').dataset.w, J = JOURNALS[st.journal]; st.w = J.widths.length && J.widths[0][1] <= cw ? J.widths[0][1] : cw; update(); say(`Width set to ${st.w} mm; use "Fit to images" to adjust the height.`); });
+$('pcols').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.pcols = +b.dataset.v; update(); });
+$('page').addEventListener('change', e => { st.page = e.target.value; selected = -1; update(); });
+$('dpi').addEventListener('change', e => { st.dpi = +e.target.value; update(); });
+$('journal').addEventListener('change', e => { st.journal = e.target.value; const J = JOURNALS[st.journal]; if (J.widths.length) st.w = J.widths[J.widths.length - 1][1]; if (J.maxH && st.h > J.maxH) st.h = Math.floor(J.maxH); update(); });
+const num = (id, key, lo, hi) => $(id).addEventListener('change', e => { const v = parseFloat(e.target.value); if (isFinite(v)) st[key] = Math.min(hi, Math.max(lo, v)); update(); });
+num('w', 'w', 20, 300); num('h', 'h', 20, 400); num('lsize', 'lsize', 5, 24); num('gap', 'gap', 0, 20); num('capsize', 'capsize', 5, 14); num('pad', 'pad', 0, 20); num('fnsize', 'fnSize', 5, 24);
+num('bw', 'bw', 0.25, 6); num('ipad', 'ipad', 0, 10); num('radius', 'radius', 0.5, 30); num('outm', 'outm', 0, 20);
+$('auto').addEventListener('click', () => {
+  if (isFree()) {
+    if (!st.free.length) { say('Add images first.'); return; }
+    st.free.forEach((f, i) => fitFreeH(i));
+    st.h = Math.round(Math.max(...st.free.map(f => f.y + f.h)) + margin() + figCapH());
+    update(); say(`Each panel fitted to its image; height set to ${st.h} mm.`); return;
+  }
+  const L = LAYOUTS[st.layout], g = st.gap, m = margin(), cw = (st.w - 2 * m - g * (L.c - 1)) / L.c, lab = st.lpos === 'out' && hasLab() ? labH() + 0.6 : 0;
+  const rows = Array(L.r).fill(0);
+  L.a.forEach(([r, c, rs, cs], i) => {
+    if (rs !== 1) return;
+    const im = img(st.imgs[i]), w = cs * cw + (cs - 1) * g, ar = ready(im) ? im.naturalWidth / im.naturalHeight : 4 / 3;
+    const pcl = panelCapLines(i, w), cap = pcl.length ? LH(pcl) + 1.2 : 0;
+    rows[r] = Math.max(rows[r], w / ar + lab + cap);
+  });
+  rows.forEach((v, r) => { if (!v) rows[r] = cw * 0.75 + lab; });
+  st.h = Math.round(rows.reduce((s, v) => s + v, 0) + g * (L.r - 1) + 2 * m + figCapH());
+  const mx = JOURNALS[st.journal].maxH; update();
+  say(mx && st.h > mx ? `The fitted height (${st.h} mm) exceeds the ${mx} mm maximum: try another layout or a narrower width.` : `Height set to ${st.h} mm so each image fills its panel without white bands.`);
+});
+$('custom').addEventListener('input', e => { const i = e.target.dataset.ci; if (i == null) return; st.custom[+i] = e.target.value; draw(); save(); });
+$('pcaps').addEventListener('input', e => { const i = e.target.dataset.pc; if (i == null) return; st.caps[+i] = e.target.value; draw(); save(); });
+$('lfont').addEventListener('change', e => { st.lfont = e.target.value; update(); useFonts(); });
+$('fnword').addEventListener('change', e => { st.fnWord = e.target.value; update(); if (st.fnWord === 'custom') $('fncustom').focus(); });
+$('fncustom').addEventListener('input', e => { st.fnCustom = e.target.value; $('fnprev').textContent = `Shows as "${fnText()}" followed by the legend text.`; draw(); save(); });
+$('fnnum').addEventListener('input', e => { st.fnNum = e.target.value; $('fnprev').textContent = fnText() ? `Shows as "${fnText()}" followed by the legend text.` : ''; draw(); save(); });
+$('fnpunct').addEventListener('change', e => { st.fnPunct = e.target.value; update(); });
+$('fnfont').addEventListener('change', e => { st.fnFont = e.target.value; update(); useFonts(); });
+$('capfont').addEventListener('change', e => { st.capfont = e.target.value; update(); useFonts(); });
+$('capcol').addEventListener('input', e => { st.capCol = e.target.value; draw(); save(); });
+$('leadcol').addEventListener('input', e => { st.leadCol = e.target.value; draw(); save(); });
+$('figcap').addEventListener('input', e => { st.figcap = e.target.value; draw(); save(); });
+['pcaps', 'figcap', 'custom', 'fncustom', 'fnnum'].forEach(id => $(id).addEventListener('focusout', () => setTimeout(renderControls, 0)));
+function colorPair(pick, hex, key) { // colour picker and hex box kept in step
+  $(pick).addEventListener('input', e => { st[key] = e.target.value; $(hex).value = st[key]; $(hex).classList.remove('bad'); draw(); save(); });
+  $(hex).addEventListener('input', e => {
+    let v = e.target.value.trim(); if (v && v[0] !== '#') v = '#' + v;
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
+    e.target.classList.toggle('bad', !m);
+    if (m) { st[key] = (m[1].length === 3 ? '#' + [...m[1]].map(c => c + c).join('') : v).toLowerCase(); $(pick).value = st[key]; draw(); save(); }
+  });
+  $(hex).addEventListener('change', () => renderControls());
+}
+colorPair('bpick', 'bhex', 'bcol'); colorPair('bgpick', 'bghex', 'bg');
+function targetColor() { const t = st.ptarget; return t === 'fig' ? st.bg : t === 'all' ? st.pall : t === 'bcol' ? st.bcol : t === 'sel' ? st.pbg[st.psel[0]] : (st.pmode === 'same' ? st.pall : st.pbg[+t]); }
+function allPals() {
+  const P = { ...PALETTES };
+  (st.userpals || []).forEach((u, i) => { const rows = []; for (let j = 0; j < u.cols.length; j += 8) rows.push([j ? '' : 'Colours', u.cols.slice(j, j + 8)]); P['u' + i] = { name: u.name, note: `Your palette · ${u.cols.length} colours.`, groups: [['', rows]] }; });
+  return P;
+}
+const hexes = t => [...new Set((String(t).match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi) || []).map(h => (h.length === 4 ? '#' + [...h.slice(1)].map(c => c + c).join('') : h).toLowerCase()))];
+$('pal').addEventListener('change', e => {
+  if (e.target.value === '__add') { $('addpal').hidden = false; e.target.value = st.pal; $('upname').focus(); return; }
+  st.pal = e.target.value; update();
+});
+$('upcancel').addEventListener('click', () => { $('addpal').hidden = true; });
+$('upfile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { const h = hexes(t); $('upcols').value = h.join(' '); if (!$('upname').value) $('upname').value = f.name.replace(/\.[^.]+$/, ''); say(h.length ? `${h.length} colours found in ${f.name}.` : `No hex codes found in ${f.name}.`); });
+  e.target.value = '';
+});
+$('upsave').addEventListener('click', () => {
+  const cols = hexes($('upcols').value).slice(0, 64);
+  if (!cols.length) { say('No hex codes found: write them like #1b9e77.'); return; }
+  st.userpals = [...(st.userpals || []), { name: $('upname').value.trim() || `My palette ${(st.userpals || []).length + 1}`, cols }];
+  st.pal = 'u' + (st.userpals.length - 1); $('upname').value = ''; $('upcols').value = ''; $('addpal').hidden = true;
+  update(); say(`Palette added with ${cols.length} colours.`);
+});
+$('palnote').addEventListener('click', e => {
+  if (e.target.id !== 'delpal') return; e.preventDefault();
+  const i = +st.pal.slice(1), gone = st.userpals[i];
+  st.userpals = st.userpals.filter((_, j) => j !== i); st.pal = 'none'; update(); say(`Palette "${gone.name}" deleted.`);
+  undoBtn(() => { st.userpals.splice(i, 0, gone); st.pal = 'u' + i; update(); say('Palette restored.'); });
+});
+$('ptarget').addEventListener('change', e => { st.ptarget = e.target.value; renderControls(); save(); });
+$('swatches').addEventListener('click', e => {
+  const c = e.target.closest('button')?.dataset.sw; if (!c) return; const t = st.ptarget;
+  if (t === 'fig') st.bg = c; else if (t === 'all') { st.pmode = 'same'; st.pall = c; } else if (t === 'sel') st.psel.forEach(i => { st.pbg[i] = c; }); else if (t === 'bcol') { st.bcol = c; if (st.border === 'none') st.border = 'solid'; } else { st.pmode = 'each'; st.pbg[+t] = c; }
+  update(); say(`${c} applied to ${$('ptarget').selectedOptions[0].textContent.replace('Apply to: ', '')}.`);
+});
+$('pbgs').addEventListener('input', e => { if (e.target.dataset.psc) { st.psel.forEach(i => { st.pbg[i] = e.target.value; }); draw(); save(); return; } if (e.target.dataset.pall) { st.pall = e.target.value; draw(); save(); return; } const i = e.target.dataset.pb; if (i == null) return; st.pbg[+i] = e.target.value; draw(); save(); });
+$('pbgs').addEventListener('change', e => { if (e.target.dataset.pb != null || e.target.dataset.pall || e.target.dataset.psc) renderControls(); });
+$('pbgs').addEventListener('click', e => {
+  const bt = e.target.closest('button'); if (!bt) return; const n = LAYOUTS[st.layout].a.length;
+  if (bt.dataset.ps != null) { e.preventDefault(); const i = +bt.dataset.ps; st.psel = st.psel.includes(i) ? st.psel.filter(x => x !== i) : [...st.psel, i].sort((a, b) => a - b); st.ptarget = st.psel.length ? 'sel' : 'fig'; return update(); }
+  if (bt.dataset.psa) { st.psel = st.psel.length === n ? [] : Array.from({ length: n }, (_, i) => i); st.ptarget = st.psel.length ? 'sel' : 'fig'; return update(); }
+  if (bt.dataset.psx) { st.psel.forEach(i => { st.pbg[i] = null; }); return update(); }
+});
+$('pbgs').addEventListener('click', e => { if (e.target.closest('button')?.dataset.pallx) { st.pall = null; return update(); } const i = e.target.closest('button')?.dataset.pbx; if (i == null) return; st.pbg[+i] = null; update(); });
+// Real PNG size at the chosen resolution, computed after the settings stop changing
+let sizeT = null, sizeKey = '';
+function sizeCheck() {
+  const key = JSON.stringify([st.w, st.h, st.dpi, st.layout, st.lstyle, st.lsize, st.lpos, st.gap, st.fit, st.shape, st.radius, st.outm, st.border, st.bscope, st.bw, st.bcol, st.ipad, st.pad, st.bg, st.pbg, st.pmode, st.pall, st.custom, st.capmode, st.capsize, st.leadB, st.leadI, st.capB, st.capI, st.leadCol, st.capCol, st.capfont, st.fnWord, st.fnCustom, st.fnNum, st.fnPunct, st.fnFont, st.fnSize, st.lfont, st.labB, st.labI, st.caps, st.figcap, st.imgs.map(x => x ? x.length : 0)]);
+  if (key === sizeKey) return; sizeKey = key;
+  $('fsize').textContent = `PNG at ${st.dpi} dpi: calculating…`;
+  clearTimeout(sizeT);
+  sizeT = setTimeout(() => {
+    try {
+      const c = renderFull();
+      c.toBlob(b => { if (key !== sizeKey) return; $('fsize').textContent = b ? `PNG at ${st.dpi} dpi: ${Math.round((b.size + 21) / 1024).toLocaleString('en')} KB · PDF slightly larger · TIFF is uncompressed, size shown above.` : ''; }, 'image/png');
+    } catch (e) { $('fsize').textContent = 'Too large to measure the PNG here.'; }
+  }, 700);
+}
+
+// ---- Panels: click to select, drag to swap, drop files ----
+let target = -1;
+const hit = e => { const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / k - org.x) / org.s, y = ((e.clientY - r.top) / k - org.y) / org.s; const A = areas(); for (let i = A.length - 1; i >= 0; i--) { const a = A[i]; if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return i; } return -1; };
+const mm = e => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / k - org.x) / org.s, y: ((e.clientY - r.top) / k - org.y) / org.s }; };
+function edgeAt(p) { // a border line under the pointer: the figure frame or an image frame, and which side
+  if (st.border === 'none') return null;
+  const tol = 7 / (k * org.s), near = (r) => {
+    const inX = p.x > r.x - tol && p.x < r.x + r.w + tol, inY = p.y > r.y - tol && p.y < r.y + r.h + tol;
+    if (inY && Math.abs(p.x - r.x) < tol) return 'l'; if (inY && Math.abs(p.x - (r.x + r.w)) < tol) return 'r';
+    if (inX && Math.abs(p.y - r.y) < tol) return 't'; if (inX && Math.abs(p.y - (r.y + r.h)) < tol) return 'b'; return null; };
+  if (st.bscope !== 'all') for (const [i, a] of areas().entries()) { const im = img(st.imgs[i]); if (!ready(im)) continue; const r = fitRect(imgBox(a, i), im, i), f = imgFrame(r), side = near(f); if (side) return { kind: 'img', side, r }; }
+  if (outer()) { const o = st.outm, side = near({ x: o, y: o, w: st.w - 2 * o, h: st.h - 2 * o }); if (side) return { kind: 'fig', side }; }
+  return null;
+}
+function snapAxis(vals, targets, tol) { // best shift that brings one of vals onto a target
+  let best = null;
+  vals.forEach(v => targets.forEach(t => { const d = t.at - v; if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, t }; }));
+  return best;
+}
+function snapBox(i, box, mode) { // mode 'move' or 'resize'; adjusts box in place and sets the guides to draw
+  guides = []; const tol = 6 / (k * org.s), m = margin(), A = areas(), others = A.filter((_, j) => j !== i), tx = [], ty = [];
+  if (st.guides) {
+    [m, st.w / 2, st.w - m].forEach(at => tx.push({ at })); [m, (st.h - figCapH()) / 2, st.h - m - figCapH()].forEach(at => ty.push({ at }));
+    others.forEach(o => { [o.x, o.x + o.w / 2, o.x + o.w].forEach(at => tx.push({ at, o })); [o.y, o.y + o.h / 2, o.y + o.h].forEach(at => ty.push({ at, o })); });
+  }
+  const vx = mode === 'move' ? [box.x, box.x + box.w / 2, box.x + box.w] : [box.x + box.w];
+  const vy = mode === 'move' ? [box.y, box.y + box.h / 2, box.y + box.h] : [box.y + box.h];
+  let sx = snapAxis(vx, tx, tol), sy = snapAxis(vy, ty, tol);
+  if (st.snap && st.grid) { // the grid catches what the guides did not
+    if (!sx) { const v = vx[0], g = Math.round(v / GSTEP) * GSTEP; if (Math.abs(g - v) <= tol * 1.5) sx = { d: g - v }; }
+    if (!sy) { const v = vy[0], g = Math.round(v / GSTEP) * GSTEP; if (Math.abs(g - v) <= tol * 1.5) sy = { d: g - v }; }
+  }
+  if (sx) { if (mode === 'move') box.x += sx.d; else box.w += sx.d; }
+  if (sy) { if (mode === 'move') box.y += sy.d; else box.h += sy.d; }
+  if (sx?.t) { const o = sx.t.o; guides.push({ v: true, at: sx.t.at, from: o ? Math.min(o.y, box.y) - 2 : 0, to: o ? Math.max(o.y + o.h, box.y + box.h) + 2 : st.h }); }
+  if (sy?.t) { const o = sy.t.o; guides.push({ v: false, at: sy.t.at, from: o ? Math.min(o.x, box.x) - 2 : 0, to: o ? Math.max(o.x + o.w, box.x + box.w) + 2 : st.w }); }
+}
+let loupeOn = false, full = null; // full: {key, c, dpi}, the figure rendered at print resolution for the loupe
+function fullRender() {
+  const key = stateKey(st); if (full && full.key === key) return full;
+  const dpi = Math.min(st.dpi, 600), kk = dpi / 25.4, c = document.createElement('canvas');
+  c.width = Math.round(st.w * kk); c.height = Math.round(st.h * kk); paint(c.getContext('2d'), kk, false);
+  return (full = { key, c, dpi });
+}
+function showLoupe(e) {
+  const L = $('loupe'), p = mm(e);
+  if (p.x < 0 || p.y < 0 || p.x > st.w || p.y > st.h) { L.style.display = 'none'; return; }
+  const F = fullRender(), kk = F.dpi / 25.4, lc = $('lc'), dpr = window.devicePixelRatio || 1, size = 240 * dpr;
+  lc.width = size; lc.height = size; const ctx = lc.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(F.c, p.x * kk - size / 2, p.y * kk - size / 2, size, size, 0, 0, size, size);
+  L.style.filter = cv.style.filter; L.style.display = 'block';
+  L.style.left = Math.min(window.innerWidth - 250, e.clientX + 24) + 'px'; L.style.top = Math.max(8, e.clientY - 260) + 'px';
+  $('lcap').textContent = `1 : 1 at ${F.dpi} dpi`;
+}
+let fdrag = null, zdrag = null; // free layout: {i, mode: 'move'|'resize', start, box0}
+let drag = null, ghost = null; // ghost: {from, over, x, y, swap} while a panel is being dragged
+let down = -1, moved = false, sx = 0, sy = 0;
+function reorder(from, to, swap) { // move a panel's image, caption and background together; others shift (or swap)
+  const n = LAYOUTS[st.layout].a.length;
+  [st.imgs, st.caps, st.pbg, st.gfront, st.orig, st.zoom, ...(isFree() ? [st.free] : [])].forEach(a => {
+    while (a.length < n) a.push(null);
+    if (swap) [a[from], a[to]] = [a[to], a[from]]; else a.splice(to, 0, a.splice(from, 1)[0]);
+  });
+}
+let guides = []; // alignment lines shown while moving a free panel: {v, at, from, to}
+function overlay(ctx, kk) { // preview-only helpers: grid, smart guides, free-layout handles
+  ctx.save();
+  if (isFree()) {
+    areas().forEach((a, i) => {
+      const on = i === selected || multi.has(i); ctx.strokeStyle = on ? '#2a7f62' : 'rgba(29,78,137,.35)'; ctx.lineWidth = on ? 2 : 1; ctx.setLineDash(on ? [] : [3, 3]);
+      ctx.strokeRect(a.x * kk + .5, a.y * kk + .5, a.w * kk - 1, a.h * kk - 1); ctx.setLineDash([]);
+      const hs = 9; ctx.fillStyle = '#fff'; ctx.strokeStyle = on ? '#2a7f62' : '#1d4e89'; ctx.lineWidth = 1.5;
+      ctx.fillRect((a.x + a.w) * kk - hs, (a.y + a.h) * kk - hs, hs, hs); ctx.strokeRect((a.x + a.w) * kk - hs + .5, (a.y + a.h) * kk - hs + .5, hs - 1, hs - 1);
+    });
+  }
+  ctx.strokeStyle = '#d6336c'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 3]);
+  guides.forEach(g => { ctx.beginPath(); if (g.v) { ctx.moveTo(g.at * kk, g.from * kk); ctx.lineTo(g.at * kk, g.to * kk); } else { ctx.moveTo(g.from * kk, g.at * kk); ctx.lineTo(g.to * kk, g.at * kk); } ctx.stroke(); });
+  ctx.restore();
+  dragOverlay(ctx, kk);
+}
+function dragOverlay(ctx, kk) { // drawn on the preview only, never exported
+  if (!ghost) return; const A = areas(), f = A[ghost.from];
+  ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillRect(f.x * kk, f.y * kk, f.w * kk, f.h * kk);
+  if (ghost.over >= 0 && ghost.over !== ghost.from) { const o = A[ghost.over]; ctx.strokeStyle = '#2a7f62'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]); ctx.strokeRect(o.x * kk + 1.5, o.y * kk + 1.5, o.w * kk - 3, o.h * kk - 3); ctx.setLineDash([]); }
+  const im = img(st.imgs[ghost.from]);
+  if (ready(im)) { const w = Math.min(f.w * 0.45, 60), h = w * im.naturalHeight / im.naturalWidth; ctx.globalAlpha = 0.8; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 12; ctx.drawImage(im, (ghost.x - w / 2) * kk, (ghost.y - h / 2) * kk, w * kk, h * kk); }
+  ctx.restore();
+}
+cv.addEventListener('pointerdown', e => {
+  if (bgE && bgE.picking) { e.stopImmediatePropagation(); pickBg(e); down = -1; return; }
+  const ed = edgeAt(mm(e));
+  if (ed) { drag = ed; cv.setPointerCapture(e.pointerId); down = -1; return; }
+  down = hit(e); moved = false; sx = e.clientX; sy = e.clientY;
+  if (down >= 0) cv.setPointerCapture(e.pointerId);
+  if (zoomE && down === zoomE.i) { const a = areas()[down], im = img(st.imgs[down]); if (ready(im)) { zdrag = { p: mm(e), z: { ...st.zoom[down] }, r: fitRect(imgBox(a, down), im, down), nat: [im.naturalWidth, im.naturalHeight] }; cv.style.cursor = 'grabbing'; } down = -1; return; }
+  if (isFree() && down >= 0 && e.shiftKey && selected >= 0) { if (down !== selected) { multi.has(down) ? multi.delete(down) : multi.add(down); } renderSel(); draw(); down = -1; return; }
+  if (isFree() && down >= 0 && !multi.has(down) && down !== selected) multi.clear();
+  if (isFree() && down >= 0) {
+    const p = mm(e), a = areas()[down], hs = 12 / (k * org.s);
+    fdrag = { i: down, mode: p.x > a.x + a.w - hs && p.y > a.y + a.h - hs ? 'resize' : 'move', start: p, box0: { ...st.free[down] } };
+    if (selected !== down) { selected = down; renderSel(); draw(); }
+  }
+});
+cv.addEventListener('pointerleave', () => { $('loupe').style.display = 'none'; if (rulerAt) { rulerAt = null; drawRulers(); } });
+cv.addEventListener('pointermove', e => {
+  const p = mm(e);
+  if (zdrag) { const z = st.zoom[zoomE.i], r = zdrag.r; z.x = Math.min(1, Math.max(0, zdrag.z.x - (p.x - zdrag.p.x) / r.w * r.sw / zdrag.nat[0])); z.y = Math.min(1, Math.max(0, zdrag.z.y - (p.y - zdrag.p.y) / r.h * r.sh / zdrag.nat[1])); draw(); return; }
+  if (loupeOn && !fdrag && down < 0 && !drag) { showLoupe(e); }
+  if (st.rulers) { rulerAt = p; drawRulers(); }
+  if (drag) {
+    if (drag.kind === 'fig') { const d = { l: p.x, r: st.w - p.x, t: p.y, b: st.h - p.y }[drag.side]; st.outm = Math.round(Math.min(Math.max(d, 0), Math.min(st.w, st.h) / 4) * 4) / 4; }
+    else { const r = drag.r, d = { l: r.x - p.x, r: p.x - (r.x + r.w), t: r.y - p.y, b: p.y - (r.y + r.h) }[drag.side]; st.ipad = Math.round(Math.min(Math.max(d, 0), 10) * 4) / 4; }
+    $('outm').value = st.outm; $('ipad').value = st.ipad; draw(); return;
+  }
+  if (fdrag) {
+    if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 3) return; moved = true;
+    const b0 = fdrag.box0, box = { x: b0.x, y: b0.y, w: b0.w, h: b0.h }, dx = p.x - fdrag.start.x, dy = p.y - fdrag.start.y;
+    if (fdrag.mode === 'move') { box.x = b0.x + dx; box.y = b0.y + dy; snapBox(fdrag.i, box, 'move'); }
+    else {
+      box.w = Math.max(8, b0.w + dx); box.h = Math.max(8, b0.h + dy);
+      const im = img(st.imgs[fdrag.i]), keep = ready(im) && !e.shiftKey; // keep the picture's shape unless Shift is held
+      if (keep) box.h = (box.w - ipadH()) * im.naturalHeight / im.naturalWidth + extraH(fdrag.i, box.w);
+      snapBox(fdrag.i, box, 'resize');
+      if (keep) box.h = (box.w - ipadH()) * im.naturalHeight / im.naturalWidth + extraH(fdrag.i, box.w);
+    }
+    Object.assign(st.free[fdrag.i], { x: +box.x.toFixed(2), y: +box.y.toFixed(2), w: +box.w.toFixed(2), h: +box.h.toFixed(2) });
+    cv.style.cursor = fdrag.mode === 'move' ? 'move' : 'nwse-resize'; renderSel(); draw(); return;
+  }
+  if (down >= 0 && (moved || Math.hypot(e.clientX - sx, e.clientY - sy) > 8)) {
+    if (!st.imgs[down]) return; moved = true; cv.style.cursor = 'grabbing';
+    ghost = { from: down, over: hit(e), x: p.x, y: p.y }; draw(); return;
+  }
+  if (down < 0) {
+    const ed = edgeAt(p); let c = ed ? (ed.side === 'l' || ed.side === 'r' ? 'ew-resize' : 'ns-resize') : '';
+    if (!c && isFree()) { const i = hit(e); if (i >= 0) { const a = areas()[i], hs = 12 / (k * org.s); c = p.x > a.x + a.w - hs && p.y > a.y + a.h - hs ? 'nwse-resize' : 'move'; } }
+    cv.style.cursor = c;
+  }
+});
+cv.addEventListener('pointercancel', () => { ghost = null; fdrag = null; guides = []; down = -1; draw(); });
+cv.addEventListener('pointerup', e => {
+  if (zdrag) { zdrag = null; cv.style.cursor = 'grab'; save(); return; }
+  if (drag) { drag = null; update(); say(`Border spacing: ${st.outm} mm around the figure frame, ${st.ipad} mm around each image.`); return; }
+  if (fdrag) {
+    const wasMoved = moved; fdrag = null; guides = []; cv.style.cursor = ''; down = -1;
+    if (wasMoved) update(); else { if (!st.imgs[selected]) { target = selected; $('file').click(); } draw(); }
+    return;
+  }
+  cv.style.cursor = ''; const up = hit(e);
+  const wasGhost = !!ghost; ghost = null;
+  if (down >= 0 && moved && up >= 0 && up !== down) {
+    const swap = e.altKey; reorder(down, up, swap);
+    selected = up; update(); say(swap ? `Panels ${labelText(down) || down + 1} and ${labelText(up) || up + 1} swapped.` : `Image moved to panel ${labelText(up) || up + 1}; the others shifted along. Hold Alt while dropping to swap two panels instead.`);
+  } else if (wasGhost) draw(); else if (down >= 0 && !moved) { if (!st.imgs[down]) { target = down; $('file').click(); } selected = down; renderSel(); draw(); }
+  down = -1;
+});
+$('sel').addEventListener('click', e => {
+  const id = e.target.id;
+  if (e.target.closest('#zoomb')) { openZoom(selected); return; }
+  const al = e.target.closest('[data-al]'); if (al) { alignPanels(al.dataset.al); return; }
+  if (e.target.closest('#bgr')) { if (bgE) closeBgEdit(false); openBgEdit(selected); return; }
+  if (id === 'mvl' || id === 'mvr') { const to = selected + (id === 'mvl' ? -1 : 1); reorder(selected, to, false); selected = to; update(); say(`Moved to panel ${labelText(to) || to + 1}.`); }
+  if (id === 'rep') { target = selected; $('file').click(); }
+  if (id === 'rem') { const gone = st.imgs[selected], i = selected; st.imgs[selected] = null; update(); say('Image removed.'); undoBtn(() => { st.imgs[i] = gone; update(); say('Image restored.'); }); }
+  if (id === 'delp') { const i = selected, keep = [st.imgs[i], st.caps[i], st.pbg[i], st.free[i]]; [st.imgs, st.caps, st.pbg, st.free].forEach(a => a.splice(i, 1)); selected = -1; update(); say('Panel deleted.'); undoBtn(() => { [st.imgs, st.caps, st.pbg, st.free].forEach((a, j) => a.splice(i, 0, keep[j])); update(); say('Panel restored.'); }); }
+  if (e.target.closest('#gfr')) { st.gfront[selected] = !st.gfront[selected]; if (!st.grid) st.grid = true; update(); say(st.gfront[selected] ? 'Grid drawn over this panel.' : 'Grid behind this panel.'); }
+  if (id === 'desel') { selected = -1; renderSel(); draw(); }
+});
+function readFiles(files) {
+  return Promise.all([...files].filter(f => f.type.startsWith('image/')).map(f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(f); }))).then(l => l.filter(Boolean));
+}
+function place(list, start) {
+  if (isFree()) {
+    let placed = 0; const m = margin();
+    if (start >= 0) { st.imgs[start] = list.shift(); st.free[start].pending = true; placed++; }
+    for (let i = 0; i < st.free.length && list.length; i++) if (!st.imgs[i]) { st.imgs[i] = list.shift(); st.free[i].pending = true; placed++; }
+    while (list.length) {
+      const i = st.free.length, w = Math.min(70, (st.w - 2 * m) / 2), off = (i % 6) * 6;
+      st.free.push({ x: m + off, y: m + off, w, h: w * 0.75, pending: true }); st.imgs[i] = list.shift(); placed++;
+    }
+    fitPending(); update(); say(`${placed} ${placed === 1 ? 'image' : 'images'} placed. Drag them into position; red guides show alignment.`); return;
+  }
+  const n = LAYOUTS[st.layout].a.length; let placed = 0;
+  if (start >= 0) { st.imgs[start] = list.shift(); placed++; }
+  for (let i = 0; i < n && list.length; i++) if (!st.imgs[i]) { st.imgs[i] = list.shift(); placed++; }
+  update();
+  say(list.length ? `${placed} placed; ${list.length} did not fit: choose a layout with more panels.` : `${placed} ${placed === 1 ? 'image' : 'images'} placed. Use "Fit to images" to adjust the height.`);
+}
+$('file').addEventListener('change', e => { const t = target; target = -1; readFiles(e.target.files).then(l => { if (l.length) place(l, t); else say('Only images can be used (PNG, JPG, SVG…).'); }); e.target.value = ''; });
+let depth = 0;
+const isFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragenter', e => { if (isFiles(e)) { depth++; $('drop').classList.add('on'); } });
+window.addEventListener('dragleave', e => { if (isFiles(e) && --depth <= 0) { depth = 0; $('drop').classList.remove('on'); } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault(); depth = 0; $('drop').classList.remove('on'); if (!isFiles(e)) return;
+  const pj = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name)); if (pj) { pj.text().then(openProject); return; }
+  const onCanvas = e.target === cv ? hit(e) : -1;
+  readFiles(e.dataTransfer.files).then(l => { if (l.length) place(l, onCanvas); else say('Only images can be used (PNG, JPG, SVG…).'); });
+});
+$('addimg').addEventListener('click', () => { target = selected; $('file').click(); });
+$('clear').addEventListener('click', () => { const prev = st.imgs.slice(); st.imgs = []; selected = -1; update(); say('Panels cleared.'); undoBtn(() => { st.imgs = prev; update(); say('Panels restored.'); }); });
+
+// ---- Export at true size ----
+function renderFull() {
+  const kk = st.dpi / 25.4, c = document.createElement('canvas');
+  c.width = Math.round(st.w * kk); c.height = Math.round(st.h * kk);
+  paint(c.getContext('2d'), kk, false); return c;
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }; })();
+async function pngWithDpi(c) { // adds a pHYs chunk so the file states its resolution
+  const buf = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
+  const ppm = Math.round(st.dpi / 0.0254), ch = new Uint8Array(21), dv = new DataView(ch.buffer);
+  dv.setUint32(0, 9); ch.set([112, 72, 89, 115], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); ch[16] = 1; dv.setUint32(17, CRC(ch.subarray(4, 17)));
+  const out = new Uint8Array(buf.length + 21); out.set(buf.subarray(0, 33)); out.set(ch, 33); out.set(buf.subarray(33), 54); return out;
+}
+function tiff(c) { // uncompressed RGB TIFF with resolution tags
+  const W = c.width, H = c.height, px = c.getContext('2d').getImageData(0, 0, W, H).data;
+  const off = 180, out = new Uint8Array(off + W * H * 3), dv = new DataView(out.buffer);
+  out.set([73, 73]); dv.setUint16(2, 42, true); dv.setUint32(4, 8, true); dv.setUint16(8, 12, true);
+  const tags = [[256, 4, 1, W], [257, 4, 1, H], [258, 3, 3, 158], [259, 3, 1, 1], [262, 3, 1, 2], [273, 4, 1, off], [277, 3, 1, 3], [278, 4, 1, H], [279, 4, 1, W * H * 3], [282, 5, 1, 164], [283, 5, 1, 172], [296, 3, 1, 2]];
+  tags.forEach(([tag, type, count, val], i) => { const p = 10 + i * 12; dv.setUint16(p, tag, true); dv.setUint16(p + 2, type, true); dv.setUint32(p + 4, count, true); if (type === 3 && count === 1) dv.setUint16(p + 8, val, true); else dv.setUint32(p + 8, val, true); });
+  dv.setUint32(154, 0, true); [158, 160, 162].forEach(p => dv.setUint16(p, 8, true));
+  dv.setUint32(164, st.dpi, true); dv.setUint32(168, 1, true); dv.setUint32(172, st.dpi, true); dv.setUint32(176, 1, true);
+  for (let i = 0, j = off; i < px.length; i += 4, j += 3) { out[j] = px[i]; out[j + 1] = px[i + 1]; out[j + 2] = px[i + 2]; }
+  return out;
+}
+function loadJsPDF() {
+  if (window.jspdf) return Promise.resolve(window.jspdf);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = () => res(window.jspdf); s.onerror = rej; document.head.appendChild(s); });
+}
+// ---- Editable exports: the figure as separate objects ----
+const hex6 = c => c.replace('#', '').toUpperCase();
+function scene() { // everything paint() draws, as positioned objects in mm
+  const A = areas(), items = A.map((a, i) => {
+    const b = imgBox(a, i), im = img(st.imgs[i]), r = ready(im) ? fitRect(b, im, i) : null;
+    const pb = st.pmode === 'same' ? st.pall : st.pbg[i];
+    const t = labelText(i), pad = st.lpos === 'in' ? 1 : 0, pl = panelCapLines(i, a.w);
+    return { i, a, pb, im: r && im, r, frame: r && st.border !== 'none' && st.bscope !== 'all' ? imgFrame(r) : null,
+      label: t ? { t, x: a.x + pad, y: a.y + pad } : null, cap: pl.length ? { lines: pl, x: a.x, y: b.y + b.h + 1.2, w: a.w } : null };
+  });
+  const fl = figCapLines(), m = margin();
+  return { items, fig: fl.length ? { lines: fl, x: m, y: st.h - m - LH(fl), w: st.w - 2 * m } : null, outer: outer() ? { x: st.outm, y: st.outm, w: st.w - 2 * st.outm, h: st.h - 2 * st.outm } : null };
+}
+function runs(lines) { // wrapped words -> runs of equal style, lines joined by spaces (the target app re-wraps)
+  const out = []; lines.flat().forEach((w, j) => { const last = out[out.length - 1], txt = (j ? ' ' : '') + w.t; if (last && last.b === w.b && last.i === w.i && last.c === w.c && last.f === w.f && last.sz === w.sz) last.t += txt; else out.push({ t: txt, b: w.b, i: w.i, c: w.c, f: w.f, sz: w.sz }); }); return out;
+}
+async function panelPNG(it) { // the visible part of one image at the export resolution, corners clipped like the preview
+  const kk = st.dpi / 25.4, c = document.createElement('canvas'), r = it.r;
+  c.width = Math.max(1, Math.round(r.w * kk)); c.height = Math.max(1, Math.round(r.h * kk));
+  const ctx = c.getContext('2d');
+  if (it.frame && st.shape === 'round') { const f = it.frame; shapePath(ctx, (f.x - r.x) * kk, (f.y - r.y) * kk, f.w * kk, f.h * kk, 'round', st.radius * kk); ctx.clip(); }
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(it.im, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
+  return new Uint8Array(await (await new Promise(res => c.toBlob(res, 'image/png'))).arrayBuffer());
+}
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+function zip(files) { // stored (uncompressed) zip: [{name, data: Uint8Array|string}]
+  const enc = new TextEncoder(), parts = [], cent = []; let off = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = CRC(data);
+    const h = new Uint8Array(30 + name.length), dv = new DataView(h.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true); dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true); dv.setUint16(26, name.length, true); h.set(name, 30);
+    const c = new Uint8Array(46 + name.length), cv2 = new DataView(c.buffer);
+    cv2.setUint32(0, 0x02014b50, true); cv2.setUint16(4, 20, true); cv2.setUint16(6, 20, true); cv2.setUint16(8, 0x0800, true); cv2.setUint32(16, crc, true); cv2.setUint32(20, data.length, true); cv2.setUint32(24, data.length, true); cv2.setUint16(28, name.length, true); cv2.setUint32(42, off, true); c.set(name, 46);
+    parts.push(h, data); cent.push(c); off += h.length + data.length;
+  });
+  const csize = cent.reduce((s, c) => s + c.length, 0), end = new Uint8Array(22), ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, csize, true); ev.setUint32(16, off, true);
+  const out = new Uint8Array(off + csize + 22); let p = 0; [...parts, ...cent, end].forEach(x => { out.set(x, p); p += x.length; }); return out;
+}
+function loadPptx() {
+  if (window.PptxGenJS) return Promise.resolve(window.PptxGenJS);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/pptxgen.bundle.js'; s.onload = () => res(window.PptxGenJS); s.onerror = rej; document.head.appendChild(s); });
+}
+async function buildPptx() {
+  const P = await loadPptx(), pres = new P(), I = v => v / 25.4;
+  pres.defineLayout({ name: 'FIGURE', width: I(st.w), height: I(st.h) }); pres.layout = 'FIGURE';
+  const sl = pres.addSlide(); sl.background = { color: hex6(st.bg) };
+  const S = scene(), dash = { solid: 'solid', dashed: 'dash', dotted: 'sysDot', double: 'solid' }[st.border];
+  const box = (f, extra) => sl.addShape(st.shape === 'round' ? pres.ShapeType.roundRect : pres.ShapeType.rect, { x: I(f.x), y: I(f.y), w: I(f.w), h: I(f.h), fill: { color: 'FFFFFF', transparency: 100 }, line: { color: hex6(st.bcol), width: st.bw, dashType: dash }, ...(st.shape === 'round' ? { rectRadius: I(st.radius) } : {}), ...extra });
+  const text = (lines, x, y, w) => sl.addText(runs(lines).map(r => ({ text: r.t, options: { bold: r.b, italic: r.i, color: hex6(r.c || '#000000'), fontFace: (FONTS[r.f] || FONTS.arial)[2], fontSize: r.sz } })),
+    { x: I(x), y: I(y), w: I(w), h: I(LH(lines) + 1), margin: 0, valign: 'top', align: 'left', lineSpacingMultiple: 1.05 });
+  for (const it of S.items) {
+    if (it.pb) sl.addShape(pres.ShapeType.rect, { x: I(it.a.x), y: I(it.a.y), w: I(it.a.w), h: I(it.a.h), fill: { color: hex6(it.pb) }, line: { color: hex6(it.pb), width: 0 } });
+    if (it.im) sl.addImage({ data: 'image/png;base64,' + b64(await panelPNG(it)), x: I(it.r.x), y: I(it.r.y), w: I(it.r.w), h: I(it.r.h) });
+    if (it.frame) box(it.frame);
+    if (it.cap) text(it.cap.lines, it.cap.x, it.cap.y, it.cap.w, st.capsize);
+    if (it.label) sl.addText(it.label.t, { x: I(it.label.x), y: I(it.label.y), w: I(Math.max(6, it.label.t.length * st.lsize * PT * 0.75)), h: I(labH() + 0.5), fontFace: (FONTS[st.lfont] || FONTS.arial)[2], fontSize: st.lsize, bold: st.labB, italic: st.labI, color: '000000', margin: 0, valign: 'top' });
+  }
+  if (S.fig) text(S.fig.lines, S.fig.x, S.fig.y, S.fig.w, st.capsize);
+  if (S.outer) box(S.outer);
+  return pres.write({ outputType: 'arraybuffer' });
+}
+const tex = t => String(t).replace(/[\\{}$&#^_%~|<>]/g, c => ({ '\\': '\\textbackslash{}', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}', '|': '\\textbar{}', '<': '\\textless{}', '>': '\\textgreater{}' }[c] || '\\' + c));
+async function buildTikz() { // returns {body, files}: the tikzpicture source and the panel images
+  const S = scene(), files = [], cols = new Map(), col = c => { c = hex6(c); if (!cols.has(c)) cols.set(c, 'fc' + cols.size); return cols.get(c); };
+  const n = v => +v.toFixed(3), rect = f => `(${n(f.x)},${n(f.y)}) rectangle (${n(f.x + f.w)},${n(f.y + f.h)})`;
+  const style = `line width=${st.bw}pt, draw=${col(st.bcol)}${st.border === 'dashed' ? ', dashed' : st.border === 'dotted' ? ', dotted' : st.border === 'double' ? `, double, double distance=${st.bw}pt` : ''}${st.shape === 'round' ? `, rounded corners=${st.radius}mm` : ''}`;
+  const fs = (pt, b, fam = 'sf') => `\\fontsize{${pt}}{${n(pt * 1.25)}}\\selectfont\\${fam}family${b ? '\\bfseries' : ''}`, cfam = (FONTS[st.capfont] || FONTS.arial)[3];
+  const para = lines => runs(lines).map(r => { let t = tex(r.t); if (r.f !== st.capfont || r.sz !== st.capsize) t = `{${fs(r.sz, false, (FONTS[r.f] || FONTS.arial)[3])} ${t}}`; if (r.b) t = `\\textbf{${t}}`; if (r.i) t = `\\textit{${t}}`; if (r.c && hex6(r.c) !== '000000') t = `\\textcolor{${col(r.c)}}{${t}}`; return t; }).join('');
+  const L = [`\\begin{tikzpicture}[x=1mm, y=-1mm, inner sep=0pt]`, `  % Figure ${st.w} x ${st.h} mm, made with PanelPress. y grows downwards, units are mm.`, `  \\useasboundingbox (0,0) rectangle (${st.w},${st.h});`, `  \\fill[${col(st.bg)}] (0,0) rectangle (${st.w},${st.h});`];
+  for (const it of S.items) {
+    const tag = (it.label?.t || String(it.i + 1)).replace(/[^A-Za-z0-9]/g, '') || it.i + 1;
+    L.push(`  % Panel ${tag}`);
+    if (it.pb) L.push(`  \\fill[${col(it.pb)}] ${rect(it.a)};`);
+    if (it.im) { const fn = `panels/panel_${String(it.i + 1).padStart(2, '0')}_${tag}.png`; files.push({ name: fn, data: await panelPNG(it) }); L.push(`  \\node[anchor=north west] at (${n(it.r.x)},${n(it.r.y)}) {\\includegraphics[width=${n(it.r.w)}mm, height=${n(it.r.h)}mm]{${fn}}};`); }
+    if (it.frame) L.push(`  \\draw[${style}] ${rect(it.frame)};`);
+    if (it.cap) L.push(`  \\node[anchor=north west, text width=${n(it.cap.w)}mm, align=left, font=${fs(st.capsize, false, cfam)}] at (${n(it.cap.x)},${n(it.cap.y)}) {${para(it.cap.lines)}};`);
+    if (it.label) L.push(`  \\node[anchor=north west, font=${fs(st.lsize, st.labB, (FONTS[st.lfont] || FONTS.arial)[3])}${st.labI ? '\\itshape' : ''}] at (${n(it.label.x)},${n(it.label.y)}) {${tex(it.label.t)}};`);
+  }
+  if (S.fig) L.push(`  % Figure legend`, `  \\node[anchor=north west, text width=${n(S.fig.w)}mm, align=left, font=${fs(st.capsize, false, cfam)}] at (${n(S.fig.x)},${n(S.fig.y)}) {${para(S.fig.lines)}};`);
+  if (S.outer) L.push(`  \\draw[${style}] ${rect(S.outer)};`);
+  L.push('\\end{tikzpicture}');
+  const defs = [...cols].map(([h, name]) => `\\definecolor{${name}}{HTML}{${h}}`).join('\n');
+  return { body: defs + '\n' + L.join('\n') + '\n', files };
+}
+const PREAMBLE = '\\usepackage{tikz}\n\\usepackage{graphicx}\n\\usepackage{xcolor}\n\\usepackage{mathptmx} % Times-like serif\n\\usepackage[scaled=0.92]{helvet} % Arial-like sans serif, as in the preview\n\\usepackage{courier}\n';
+async function buildPdf() { // text, borders and backgrounds as vectors; images embedded at the export resolution
+  const { jsPDF } = await loadJsPDF(), S = scene();
+  const doc = new jsPDF({ unit: 'mm', format: [st.w, st.h], orientation: st.w > st.h ? 'landscape' : 'portrait', compress: true, putOnlyUsedFonts: true });
+  // Embed open fonts metrically compatible with Arial, Times and Courier (Liberation, SIL OFL), so submission checks find embedded fonts
+  const LIB = { sf: 'LiberationSans', rm: 'LiberationSerif', tt: 'LiberationMono' }, need = new Set([st.lfont, st.capfont, st.fnFont].map(f => (FONTS[f] || FONTS.arial)[3]));
+  let embedded = true;
+  for (const famKey of need) for (const [styleName, file] of [['normal', 'Regular'], ['bold', 'Bold'], ['italic', 'Italic'], ['bolditalic', 'BoldItalic']]) {
+    try { const fn = `${LIB[famKey]}-${file}.ttf`, res = await fetch('fonts/' + fn); if (!res.ok) throw 0; doc.addFileToVFS(fn, b64(new Uint8Array(await res.arrayBuffer()))); doc.addFont(fn, LIB[famKey], styleName); }
+    catch (err) { embedded = false; }
+  }
+  const fam = f => { const k2 = (FONTS[f] || FONTS.arial)[3]; return embedded ? LIB[k2] : { sf: 'helvetica', rm: 'times', tt: 'courier' }[k2]; };
+  const sty = (b, i) => b && i ? 'bolditalic' : b ? 'bold' : i ? 'italic' : 'normal';
+  const fillR = (c, f) => { doc.setFillColor(c); doc.rect(f.x, f.y, f.w, f.h, 'F'); };
+  const pdfFrame = f => {
+    const lw = st.bw * PT, unit = Math.max(lw, 0.18); doc.setDrawColor(st.bcol); doc.setLineCap(st.border === 'dotted' ? 'round' : 'butt');
+    doc.setLineDashPattern(st.border === 'dashed' ? [unit * 4, unit * 2.5] : st.border === 'dotted' ? [0.001, unit * 2.4] : [], 0);
+    const rr = (x, y, w, h, r) => st.shape === 'round' ? doc.roundedRect(x, y, w, h, Math.min(r, w / 2, h / 2), Math.min(r, w / 2, h / 2), 'S') : doc.rect(x, y, w, h, 'S');
+    if (st.border === 'double') { const t = lw / 3, g = lw; doc.setLineWidth(t); rr(f.x + t / 2, f.y + t / 2, f.w - t, f.h - t, st.radius); rr(f.x + g - t / 2, f.y + g - t / 2, f.w - 2 * g + t, f.h - 2 * g + t, Math.max(st.radius - g, 0)); }
+    else { doc.setLineWidth(lw); rr(f.x + lw / 2, f.y + lw / 2, f.w - lw, f.h - lw, st.radius); }
+    doc.setLineDashPattern([], 0);
+  };
+  const lines = (L, x, y) => { let top = y; L.forEach(ln => { const base = top + ln.sz * PT * 0.95; let cx = x; ln.forEach((w, q) => { doc.setFont(fam(w.f), sty(w.b, w.i)); doc.setFontSize(w.sz); doc.setTextColor(w.c || '#000000'); if (q) cx += doc.getTextWidth(' '); doc.text(w.t, cx, base, { baseline: 'alphabetic' }); cx += doc.getTextWidth(w.t); }); top += ln.h; }); };
+  fillR(st.bg, { x: 0, y: 0, w: st.w, h: st.h });
+  for (const it of S.items) {
+    if (it.pb) fillR(it.pb, it.a);
+    if (it.im) doc.addImage('data:image/png;base64,' + b64(await panelPNG(it)), 'PNG', it.r.x, it.r.y, it.r.w, it.r.h, undefined, 'FAST');
+    if (it.frame) pdfFrame(it.frame);
+    if (it.cap) lines(it.cap.lines, it.cap.x, it.cap.y);
+    if (it.label) { doc.setFont(fam(st.lfont), sty(st.labB, st.labI)); doc.setFontSize(st.lsize); doc.setTextColor('#000000'); doc.text(it.label.t, it.label.x, it.label.y, { baseline: 'top' }); }
+  }
+  if (S.fig) lines(S.fig.lines, S.fig.x, S.fig.y);
+  if (S.outer) pdfFrame(S.outer);
+  return doc.output('arraybuffer');
+}
+async function deliver(name, data, mime) {
+  if (downloads) {
+    try { await downloads.save({ filename: name, data: new Blob([data], { type: mime }) }); say(`Saved: ${name}.`); }
+    catch (e) { say(e?.code === 'declined' ? 'Download cancelled.' : e?.code === 'rejected_extension' ? 'This format cannot be downloaded here; use PNG or PDF, or open the tool from your website.' : 'The file could not be saved.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  say(`Saved: ${name}.`);
+}
+document.querySelectorAll('.exp').forEach(el => el.addEventListener('click', async e => {
+  const b = e.target.closest('[data-ex]'); if (!b) return;
+  const n = LAYOUTS[st.layout].a.length;
+  if (!st.imgs.slice(0, n).some(Boolean)) { say('Add at least one image before exporting.'); return; }
+  const fmt = b.dataset.ex, base = `figure_${String(st.w).replace('.', '_')}x${String(st.h).replace('.', '_')}mm_${st.dpi}dpi`;
+  say('Rendering at full size…'); b.disabled = true;
+  try {
+    await new Promise(r => setTimeout(r, 30));
+    const c = renderFull();
+    if (fmt === 'png') await deliver(base + '.png', await pngWithDpi(c), 'image/png');
+    if (fmt === 'tif') await deliver(base + '.tif', tiff(c), 'image/tiff');
+    if (fmt === 'pptx') await deliver(base + '.pptx', await buildPptx(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    if (fmt === 'latex') {
+      const T = await buildTikz();
+      const doc = `% Standalone figure: compile with pdflatex. Panel images are in panels/.\n\\documentclass[tikz,border=0pt]{standalone}\n${PREAMBLE}\\begin{document}\n\\input{figure_tikz.tex}\n\\end{document}\n`;
+      const slides = `% Beamer slide with the figure: compile with pdflatex. figure_tikz.tex holds the figure; edit it like any TikZ picture.\n\\documentclass[aspectratio=169]{beamer}\n${PREAMBLE}\\usepackage{adjustbox}\n\\begin{document}\n\\begin{frame}{Figure}\n  \\centering\n  \\adjustbox{max width=\\linewidth, max height=0.8\\textheight}{\\input{figure_tikz.tex}}\n\\end{frame}\n\\end{document}\n`;
+      await deliver(base + '_latex.zip', zip([{ name: 'figure.tex', data: doc }, { name: 'slides.tex', data: slides }, { name: 'figure_tikz.tex', data: T.body }, ...T.files]), 'application/zip');
+    }
+    if (fmt === 'pdf') await deliver(base + '.pdf', await buildPdf(), 'application/pdf');
+  } catch (err) { console.error(err); say(fmt === 'pptx' && !window.PptxGenJS ? 'The PowerPoint library could not be loaded; check your connection and try again.' : 'The file could not be generated: try a lower resolution.'); }
+  b.disabled = false;
+}));
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) {
+    const z = e.key.toLowerCase();
+    if (z === 'z' && !e.shiftKey) { e.preventDefault(); travel(-1); return; }
+    if ((z === 'z' && e.shiftKey) || z === 'y') { e.preventDefault(); travel(1); return; }
+  }
+});
+$('tgrid').addEventListener('click', () => { st.grid = !st.grid; update(); });
+$('trulers').addEventListener('click', () => { st.rulers = !st.rulers; update(); });
+$('undo').addEventListener('click', () => travel(-1));
+$('redo').addEventListener('click', () => travel(1));
+$('loupebtn').addEventListener('click', () => { loupeOn = !loupeOn; $('loupebtn').setAttribute('aria-pressed', String(loupeOn)); cv.style.cursor = loupeOn ? 'crosshair' : ''; $('loupenote').textContent = loupeOn ? 'Move over the figure: one exported pixel per screen pixel. Blurry or blocky here means blurry in print.' : ''; if (!loupeOn) $('loupe').style.display = 'none'; });
+$('vision').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; vision = b.dataset.v; renderVision(); });
+$('saveproj').addEventListener('click', async () => {
+  const data = JSON.stringify({ app: 'panelpress', version: 1, saved: new Date().toISOString(), state: { ...st, open: undefined } });
+  await deliver(`panelpress_project_${new Date().toISOString().slice(0, 10)}.json`, data, 'application/json');
+});
+$('openproj').addEventListener('click', () => $('projfile').click());
+function openProject(text) {
+  try {
+    const o = JSON.parse(text), s2 = o && (o.app === 'panelpress' || o.app === 'figure-composer') ? o.state : null;
+    if (!s2 || !LAYOUTS[s2.layout]) throw 0;
+    commit(); const keepOpen = st.open; st = migrate({ ...DEF, ...s2, open: keepOpen }, s2); selected = -1; update(); say('Project opened. Undo (Ctrl+Z) goes back to what you had.');
+  } catch (err) { say('This file is not a PanelPress project.'); }
+}
+$('projfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) f.text().then(openProject); e.target.value = ''; });
+document.addEventListener('keydown', e => {
+  if (!isFree() || selected < 0 || !st.free[selected] || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+  e.preventDefault(); const step = e.shiftKey ? 1 : 0.25; st.free[selected].x += d[0] * step; st.free[selected].y += d[1] * step; update();
+});
+document.querySelectorAll('details.grp').forEach(d => {
+  d.open = (st.open || []).includes(d.dataset.g);
+  d.addEventListener('toggle', () => { st.open = [...document.querySelectorAll('details.grp[open]')].map(x => x.dataset.g); save(); });
+});
+const ro = new ResizeObserver(() => draw()); ro.observe($('stage'));
+window.addEventListener('resize', draw);
+renderControls(); renderVision(); draw(); commit(); useFonts();
+say('Example loaded with three panels. Drop your PNGs onto the figure to replace them.');
+if (document.fonts) document.fonts.ready.then(draw);
+}
