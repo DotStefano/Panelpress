@@ -31,16 +31,15 @@
   </div>
   <div class="wrap">
     <aside class="card set" aria-label="Settings" id="aside">
-      <div class="tabs" role="tablist" aria-label="Settings sections">
-        <button role="tab" data-tabbtn="layout">Layout</button><button role="tab" data-tabbtn="text">Text</button><button role="tab" data-tabbtn="style" class="adv">Style</button><button role="tab" data-tabbtn="export">Export</button>
+      <div class="tabs steps" role="tablist" aria-label="Steps">
+        <button role="tab" data-tabbtn="size"><b>1</b>Size</button><button role="tab" data-tabbtn="layout"><b>2</b>Layout</button><button role="tab" data-tabbtn="text"><b>3</b>Text</button><button role="tab" data-tabbtn="style"><b>4</b>Style</button>
       </div>
-      <div class="row uimode"><span class="unit">Options</span><div class="seg" id="uimode" style="flex:1 1 auto"></div></div>
-      <details class="grp" data-g="journal" data-tab="layout"><summary><b>Journal</b><span class="cur" id="cur-journal"></span></summary><div class="gbody">
+      <details class="grp" data-g="journal" data-tab="size"><summary><b>Journal</b><span class="cur" id="cur-journal"></span></summary><div class="gbody">
         <select id="journal" aria-label="Journal"></select>
         <p class="hint" id="src"></p>
         <p class="hint">Journals within a publisher may have their own rules: confirm in their author instructions.</p>
       </div></details>
-      <details class="grp" data-g="size" data-tab="layout"><summary><b>Size</b><span class="cur" id="cur-size"></span></summary><div class="gbody">
+      <details class="grp" data-g="size" data-tab="size"><summary><b>Size</b><span class="cur" id="cur-size"></span></summary><div class="gbody">
         <h4 class="sub" style="margin:0">Width</h4>
         <div class="seg" id="widths"></div>
         <div class="row"><input type="number" id="w" min="20" max="300" step="0.1" aria-label="Width in mm"><span class="unit">mm wide</span></div>
@@ -48,24 +47,6 @@
         <div class="row"><input type="number" id="h" min="20" max="400" step="1" aria-label="Height in mm"><span class="unit">mm</span><button class="btn" id="auto">Fit to images</button></div>
         <p class="hint" id="hmax"></p>
       </div></details>
-      <details class="grp" data-g="dpi" data-tab="export"><summary><b>Resolution</b><span class="cur" id="cur-dpi"></span></summary><div class="gbody">
-        <select id="dpi" aria-label="Resolution"></select>
-        <p class="hint" id="fsize"></p>
-      </div></details>
-      <div class="exportinfo" data-tab="export">
-        <h4 class="sub">Formats</h4>
-        <ul class="fmts">
-          <li><b>PNG</b> · for most journals and slides; states its dpi.</li>
-          <li><b>PDF</b> · text, borders and backgrounds as vectors with embedded fonts; images at the chosen resolution.</li>
-          <li><b>TIFF</b> · uncompressed, what many journals ask for photos.</li>
-          <li><b>PowerPoint</b> · one editable slide: every panel, label and caption is its own object.</li>
-          <li><b>LaTeX</b> · zip with a TikZ figure, a Beamer slide and the panel images; compiles with pdflatex.</li>
-        </ul>
-        <label class="fname"><span class="unit">File name</span><input type="text" class="fnin" maxlength="120" spellcheck="false" aria-label="File name for exports"></label>
-        <div class="exp exp2">
-          <button class="btn main" data-ex="png">PNG</button><button class="btn" data-ex="pdf">PDF</button><button class="btn" data-ex="tif">TIFF</button><button class="btn" data-ex="pptx">PowerPoint</button><button class="btn" data-ex="latex">LaTeX</button>
-        </div>
-      </div>
       <details class="grp" data-g="layout" data-tab="layout"><summary><b>Layout</b><span class="cur" id="cur-layout"></span></summary><div class="gbody">
         <div class="lays" id="lays"></div>
         <div class="gridopts" id="gridopts">
@@ -101,7 +82,7 @@
         <label class="caps" id="fcapw"><span class="unit">Legend text, after the figure number</span><textarea id="figcap" rows="4" aria-label="Legend text"></textarea></label>
         <p class="hint">Most journals want legends as text in the manuscript, not inside the image. Captions here suit posters, slides and theses.</p>
       </div></details>
-      <details class="grp adv" data-g="bg" data-tab="style"><summary><b>Background</b><span class="cur" id="cur-bg"></span></summary><div class="gbody">
+      <details class="grp" data-g="bg" data-tab="style"><summary><b>Background</b><span class="cur" id="cur-bg"></span></summary><div class="gbody">
         <div class="row"><span class="unit" style="min-width:4.5em">Figure</span><input type="color" id="bgpick" aria-label="Pick figure background colour"><input type="text" class="hex" id="bghex" maxlength="7" spellcheck="false" aria-label="Figure background as hex"></div>
         <div class="seg" id="pmode"></div>
         <div class="pbgs" id="pbgs"></div>
@@ -121,10 +102,10 @@
         <div class="row"><input type="number" id="gap" min="0" max="20" step="0.5" aria-label="Spacing between panels in mm"><span class="unit">mm between panels</span></div>
         <div class="row"><input type="number" id="pad" min="0" max="20" step="0.5" aria-label="Space between the panels and the figure edge in mm"><span class="unit">mm from the figure edge</span></div>
       </div></details>
-      <details class="grp adv" data-g="fit" data-tab="layout"><summary><b>Image fit</b><span class="cur" id="cur-fit"></span></summary><div class="gbody">
+      <details class="grp" data-g="fit" data-tab="layout"><summary><b>Image fit</b><span class="cur" id="cur-fit"></span></summary><div class="gbody">
         <div class="seg" id="fit"></div>
       </div></details>
-      <details class="grp adv" data-g="border" data-tab="style"><summary><b>Border</b><span class="cur" id="cur-border"></span></summary><div class="gbody">
+      <details class="grp" data-g="border" data-tab="style"><summary><b>Border</b><span class="cur" id="cur-border"></span></summary><div class="gbody">
         <div class="seg" id="border"></div>
         <div class="seg" id="shape"></div>
         <div class="row" id="oopts"><input type="number" id="outm" min="0" max="20" step="0.5" aria-label="Space between the figure edge and the frame, in mm"><span class="unit">mm between frame and figure edge</span></div>
@@ -135,34 +116,43 @@
           <input type="color" id="bpick" aria-label="Pick border colour"><input type="text" class="hex" id="bhex" maxlength="7" spellcheck="false" aria-label="Border colour as hex"></div>
         <p class="hint" id="btip">Tip: drag a border on the figure to make it larger or smaller.</p>
       </div></details>
+      <div class="stepnav"><button class="linkbtn" id="moreopts" aria-expanded="false">More options ▸</button><button class="btn" id="nextstep"></button></div>
     </aside>
     <section class="card proof" aria-label="Figure">
-      <div class="ph"><span class="size" id="size"></span><span class="px" id="pxs"></span><select id="page" aria-label="Preview the figure on a page" style="width:auto;min-width:200px;margin-left:auto"></select></div>
-      <div class="row" id="pv"><div class="seg" id="pcols" style="flex:0 0 auto"></div><div class="seg" id="fplace" style="flex:0 0 auto"></div><p class="hint" id="pagenote" style="flex:1 1 220px"></p><button class="btn" id="fitcol" hidden>Fit width to one column</button></div>
-      <div class="row viewbar"><button class="btn tg" id="tgrid" aria-pressed="false" title="Show a grid on screen (not exported)">▦ Grid</button><button class="btn tg" id="trulers" aria-pressed="false" title="Show rulers in mm on screen (not exported)">📏 Rulers</button><span style="flex:1"></span><button class="btn" id="clear">Clear panels</button></div>
-      <div class="stage" id="stage"><div class="rw" id="rw"><span class="rc"></span><canvas id="rtop" aria-hidden="true"></canvas><canvas id="rleft" aria-hidden="true"></canvas><canvas id="cv" aria-label="Figure preview"></canvas></div></div>
-      <div class="tray" id="tray">
-        <div class="trayhead"><b>Image tray</b><span class="hint" id="trayhint">Drop images here to keep them at hand. Click one to add it to the figure or take it out; drag it onto a panel.</span><button class="btn" id="addimg">Add images…</button></div>
-        <div class="thumbs" id="thumbs"></div>
+      <div class="toolbar">
+        <span class="size" id="size"></span><span class="px" id="pxs"></span><span class="sp"></span>
+        <button class="ibtn tg" id="tgrid" aria-pressed="false" title="Grid (on screen only)" aria-label="Grid"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></svg></button>
+        <button class="ibtn tg" id="trulers" aria-pressed="false" title="Rulers in mm (on screen only)" aria-label="Rulers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2M5 13l1.5 1.5"/></svg></button>
+        <select id="page" class="pagesel" aria-label="Preview the figure on a page" title="Preview on a page"></select>
+        <button class="ibtn tg" id="loupebtn" aria-pressed="false" title="Loupe: inspect at print resolution" aria-label="Loupe"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6"/></svg></button>
+        <button class="badge qcbtn" id="qcbadge" aria-expanded="false" title="Quality check"></button>
+        <div class="expwrap"><button class="btn main" id="expbtn" aria-expanded="false" aria-haspopup="true">Export ▾</button>
+          <div class="expmenu" id="expmenu" hidden>
+            <label class="fname"><span class="unit">File name</span><input type="text" class="fnin" maxlength="120" spellcheck="false" aria-label="File name for exports"></label>
+            <label class="fname"><span class="unit">Resolution</span><select id="dpi" aria-label="Resolution"></select></label>
+            <p class="hint" id="fsize"></p>
+            <div class="exp">
+              <button class="fmt" data-ex="png"><b>PNG</b><span>Journals and slides</span></button>
+              <button class="fmt" data-ex="pdf"><b>PDF</b><span>Vector text, embedded fonts</span></button>
+              <button class="fmt" data-ex="tif"><b>TIFF</b><span>Uncompressed, for photos</span></button>
+              <button class="fmt" data-ex="pptx"><b>PowerPoint</b><span>Every part editable</span></button>
+              <button class="fmt" data-ex="latex"><b>LaTeX</b><span>TikZ and Beamer, zip</span></button>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="sel" id="sel"></div>
-      <div class="bgedit" id="bgedit" hidden></div>
-      <div class="bgedit" id="zoomedit" hidden></div>
-      <details class="qc" id="qc"><summary><b>Quality check</b><span id="qcbadge" class="badge"></span></summary>
+      <div class="row" id="pv"><div class="seg" id="pcols" style="flex:0 0 auto"></div><div class="seg" id="fplace" style="flex:0 0 auto"></div><p class="hint" id="pagenote" style="flex:1 1 220px"></p><button class="btn" id="fitcol" hidden>Fit width to one column</button></div>
+      <p class="hint" id="loupenote"></p>
+      <div class="qcpanel" id="qc" hidden>
         <ul id="qclist"></ul>
         <div class="row"><span class="unit">View as</span><div class="seg" id="vision" style="flex:1 1 auto"></div></div>
-        <div class="row"><button class="btn" id="loupebtn" aria-pressed="false">Loupe: inspect at print resolution</button><span class="hint" id="loupenote" style="flex:1 1 200px"></span></div>
-      </details>
-      <div class="exphead">
-        <h3>Export</h3>
-        <label class="fname"><span class="unit">File name</span><input type="text" class="fnin" maxlength="120" spellcheck="false" aria-label="File name for exports"><span class="unit ext">.png / .pdf …</span></label>
       </div>
-      <div class="exp">
-        <button class="btn main" data-ex="png">PNG</button>
-        <button class="btn" data-ex="pdf">PDF</button>
-        <button class="btn" data-ex="tif">TIFF</button>
-        <button class="btn" data-ex="pptx" title="Editable slide: each panel, label and caption as its own object">PowerPoint</button>
-        <button class="btn" data-ex="latex" title="Zip with a TikZ figure, a Beamer slide and the panel images">LaTeX</button>
+      <div class="stage" id="stage"><div class="rw" id="rw"><span class="rc"></span><canvas id="rtop" aria-hidden="true"></canvas><canvas id="rleft" aria-hidden="true"></canvas><canvas id="cv" aria-label="Figure preview"></canvas></div><div class="sel" id="sel"></div></div>
+      <div class="bgedit" id="bgedit" hidden></div>
+      <div class="bgedit" id="zoomedit" hidden></div>
+      <div class="tray" id="tray">
+        <div class="trayhead"><b>Images</b><span class="hint" id="trayhint"></span><button class="linkbtn" id="clear">Clear figure</button><button class="btn" id="addimg">+ Add</button></div>
+        <div class="thumbs" id="thumbs"></div>
       </div>
       <p id="msg" role="status"></p>
     </section>

@@ -66,7 +66,7 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', fname: '', lib: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'size', more: false, fname: '', lib: [], gridN: 3, gcols: 3, gaspect: 'auto', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
@@ -74,7 +74,7 @@ try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.layo
 const say = t => { $('msg').textContent = t; };
 const save = () => { commitSoon(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { say('The images are too large for the browser to remember; export before closing, or use Save project.'); } };
 // Undo history: snapshots share the (immutable) image strings, so they stay light
-const UNTRACKED = ['open', 'ptarget', 'tab', 'ui'];
+const UNTRACKED = ['open', 'ptarget', 'tab', 'more'];
 const clone = v => Array.isArray(v) ? v.map(clone) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, clone(b)])) : v;
 const stateKey = o => JSON.stringify(o, (key, v) => UNTRACKED.includes(key) ? undefined : typeof v === 'string' && v.length > 200 ? v.length + ':' + v.slice(-40) : v);
 let hist = [], hi = -1, commitT = null;
@@ -380,6 +380,7 @@ function textLines(ctx, x, y, w, n, k, seed) { // grey bars standing in for body
 }
 let rulerAt = null; // pointer position in figure mm, marked on the rulers
 function drawRulers() {
+  placeSel();
   if (!st.rulers) return;
   const dpr = window.devicePixelRatio || 1, W = parseFloat(cv.style.width), H = parseFloat(cv.style.height), T = 20, css = getComputedStyle(document.documentElement);
   const ink = getComputedStyle($('pxs')).color || '#5b6772', bgc = getComputedStyle(document.querySelector('.proof')).backgroundColor || '#fff';
@@ -465,11 +466,15 @@ const GRIDFRONT = '<svg class="ico" viewBox="0 0 32 20" aria-hidden="true"><rect
 const GRIDICON = '<svg viewBox="-1 -1 42 28">' + [0, 1, 2].map(c2 => [0, 1].map(r2 => `<rect x="${c2 * 14}" y="${r2 * 13.5}" width="12" height="11.5" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/>`).join('')).join('') + '<text x="20" y="16.5" font-size="9" text-anchor="middle" fill="currentColor" font-family="sans-serif" font-weight="700">=</text></svg>';
 const FREEICON = '<svg viewBox="-1 -1 42 28"><rect x="1" y="2" width="17" height="11" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><rect x="21" y="6" width="17" height="18" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><rect x="4" y="16" width="12" height="8" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/><path d="M19.5 0v26" stroke="#d6336c" stroke-dasharray="2 1.5"/></svg>';
 const layIcon = L => { const g = 2, cw = (40 - g * (L.c - 1)) / L.c, ch = (26 - g * (L.r - 1)) / L.r; return `<svg viewBox="-1 -1 42 28">${L.a.map(([r, c, rs, cs]) => `<rect x="${c * (cw + g)}" y="${r * (ch + g)}" width="${cs * cw + (cs - 1) * g}" height="${rs * ch + (rs - 1) * g}" rx="1" fill="currentColor" fill-opacity=".18" stroke="currentColor"/>`).join('')}</svg>`; };
+const STEPS_OLD = { export: 'size' };
+const STEPS = ['size', 'layout', 'text', 'style'], STEPNAMES = { size: 'Size', layout: 'Layout', text: 'Text', style: 'Style' };
 function applyTabs() {
-  if (st.ui === 'simple' && st.tab === 'style') st.tab = 'layout';
-  $('aside').dataset.tab = st.tab; $('aside').classList.toggle('simple', st.ui === 'simple');
+  if (!STEPS.includes(st.tab)) st.tab = 'size';
+  $('aside').dataset.tab = st.tab; $('aside').classList.toggle('simple', !st.more);
+  document.querySelectorAll('details.grp').forEach(d => { d.open = true; });
+  $('moreopts').textContent = st.more ? 'Fewer options ▾' : 'More options ▸'; $('moreopts').setAttribute('aria-expanded', String(!!st.more));
+  const nx = STEPS[STEPS.indexOf(st.tab) + 1]; $('nextstep').textContent = nx ? `Next: ${STEPNAMES[nx]} →` : 'Back to step 1'; $('nextstep').dataset.to = nx || 'size';
   document.querySelectorAll('[data-tabbtn]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tabbtn === st.tab)));
-  segBtns('uimode', [['simple', 'Simple'], ['advanced', 'All options']], st.ui, 'uimode');
 }
 const autoName = () => `figure_${String(st.w).replace('.', '_')}x${String(st.h).replace('.', '_')}mm_${st.dpi}dpi`;
 const cleanName = t => String(t || '').trim().replace(/\.(png|pdf|tiff?|pptx|zip|json)$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').slice(0, 120);
@@ -570,12 +575,30 @@ function renderControls() {
   document.querySelectorAll('details.grp').forEach(d => { $('cur-' + d.dataset.g).textContent = cur[d.dataset.g] || ''; });
   renderSel();
 }
+const PI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const PICON = {
+  rep: PI('<path d="M4 7h11l-3-3M20 17H9l3 3"/>'), add: PI('<path d="M12 5v14M5 12h14"/>'),
+  crop: PI('<path d="M7 3v14h14M3 7h14v14"/>'), bg: PI('<path d="m15 4 5 5-9 9H6v-5z"/><path d="M4 20h16"/>'),
+  del: PI('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'), more: PI('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')
+};
+let selMore = false;
 function renderSel() {
-  const n = LAYOUTS[st.layout].a.length, filled = st.imgs.slice(0, n).filter(Boolean).length;
-  if (selected < 0 || selected >= n) { $('sel').innerHTML = `<span class="hint">${filled} of ${n} panels have an image. Drag PNGs from a folder onto a panel (transparent PNGs show the background colour behind them). ${isFree() ? 'Drag panels to place them; ◀ ▶ on a selected panel changes its letter.' : 'Drag a panel onto another to reorder (hold Alt to swap), or select it and use ◀ ▶.'}</span>`; return; }
-  const t = labelText(selected) || `${selected + 1}`, f = isFree() && st.free[selected];
+  const n = LAYOUTS[st.layout].a.length;
+  if (selected < 0 || selected >= n) { $('sel').innerHTML = ''; selMore = false; return; }
+  const t = labelText(selected) || `${selected + 1}`, f = isFree() && st.free[selected], has = !!st.imgs[selected];
   const pos = f ? `<span class="px">x ${f.x.toFixed(1)} · y ${f.y.toFixed(1)} · ${f.w.toFixed(1)} × ${f.h.toFixed(1)} mm</span>` : '';
-  $('sel').innerHTML = `<b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="rep">${st.imgs[selected] ? 'Replace image' : 'Add image'}</button>${st.imgs[selected] && !isFree() ? '<button class="btn" id="rem">Remove image</button>' : ''}${isFree() ? '<button class="btn" id="delp">Delete panel</button>' : ''}${st.imgs[selected] ? `<button class="btn" id="zoomb" title="Zoom into part of the image">🔍 Crop / zoom</button>` : ''}${isFree() ? alignBar() : ''}${st.imgs[selected] ? `<button class="btn" id="bgr" title="Make the image background transparent">✂ Remove background</button>` : ''}<button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}" title="${st.gfront[selected] ? 'Grid is drawn over this panel: click to put it behind' : 'Grid is behind this panel: click to draw it over'}">${st.gfront[selected] ? GRIDFRONT : GRIDBACK}</button><button class="btn" id="desel">Done</button>`;
+  const B = (id, ic, label) => `<button class="ibtn" id="${id}" title="${label}" aria-label="${label}">${PICON[ic]}</button>`;
+  $('sel').innerHTML = `<div class="main">${has ? B('rep', 'rep', 'Replace image') : B('rep', 'add', 'Add image')}${has ? B('zoomb', 'crop', 'Crop / zoom') + B('bgr', 'bg', 'Remove background') : ''}${isFree() ? B('delp', 'del', 'Delete panel') : has ? B('rem', 'del', 'Remove image') : ''}<button class="ibtn" id="selmore" aria-expanded="${selMore}" title="More" aria-label="More">${PICON.more}</button></div>`
+    + (selMore ? `<div class="more"><b>Panel ${esc(t)}</b>${pos}<button class="btn" id="mvl" title="Move earlier" aria-label="Move earlier"${selected === 0 ? ' disabled' : ''}>◀</button><button class="btn" id="mvr" title="Move later" aria-label="Move later"${selected === n - 1 ? ' disabled' : ''}>▶</button><button class="btn" id="gfr" aria-pressed="${!!st.gfront[selected]}">${st.gfront[selected] ? 'Grid in front' : 'Grid behind'}</button>${isFree() ? alignBar() : ''}<button class="btn" id="desel">Done</button></div>` : '');
+  placeSel();
+}
+function placeSel() { // keep the floating bar just above the selected panel
+  const el = $('sel'); if (!el.innerHTML || selected < 0) return; const a = areas()[selected]; if (!a) return;
+  const sr = $('stage').getBoundingClientRect(), cr = cv.getBoundingClientRect(), w = el.offsetWidth, h2 = el.offsetHeight;
+  let left = cr.left - sr.left + (org.x + (a.x + a.w / 2) * org.s) * k - w / 2, top = cr.top - sr.top + (org.y + a.y * org.s) * k - h2 - 8;
+  if (top < 4) top = cr.top - sr.top + (org.y + a.y * org.s) * k + 8;
+  left = Math.max(4, Math.min(sr.width - w - 4, left));
+  el.style.left = left + 'px'; el.style.top = top + 'px';
 }
 function update() { renderControls(); renderTray(); draw(); save(); }
 // ---- Crop / zoom inside a panel ----
@@ -750,7 +773,7 @@ function quality() { // findings about sharpness and legibility: [{lv: 'ok'|'war
 }
 function renderQC() {
   const q = quality(), bad = q.filter(x => x.lv === 'bad').length, warn = q.filter(x => x.lv === 'warn').length;
-  $('qcbadge').className = 'badge' + (bad ? ' bad' : warn ? ' warn' : '');
+  $('qcbadge').className = 'badge qcbtn' + (bad ? ' bad' : warn ? ' warn' : '');
   $('qcbadge').textContent = bad ? `${bad} problem${bad > 1 ? 's' : ''}${warn ? ` · ${warn} warning${warn > 1 ? 's' : ''}` : ''}` : warn ? `${warn} warning${warn > 1 ? 's' : ''}` : 'All sharp';
   $('qclist').innerHTML = q.map(x => `<li class="${x.lv}"><i>${{ ok: '✓', warn: '!', bad: '✕', info: 'i' }[x.lv]}</i><span>${esc(x.t)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</span></li>`).join('');
 }
@@ -761,7 +784,8 @@ function renderVision() { segBtns('vision', [['normal', 'Normal'], ['deut', 'Deu
 document.querySelector('.set').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.tabbtn) { st.tab = b.dataset.tabbtn; applyTabs(); save(); return; }
-  if (b.parentElement.id === 'uimode') { st.ui = b.dataset.v; applyTabs(); save(); return; }
+  if (b.id === 'moreopts') { st.more = !st.more; applyTabs(); save(); return; }
+  if (b.id === 'nextstep') { st.tab = b.dataset.to; applyTabs(); save(); $('aside').scrollIntoView({ block: 'nearest' }); return; }
   if (b.dataset.cs) { st[b.dataset.cs] = !st[b.dataset.cs]; return update(); }
   if (b.dataset.lay) {
     if (b.dataset.lay === 'grid' && st.layout !== 'grid') { const filled = st.imgs.filter(Boolean).length; st.gridN = Math.max(filled, 3); st.gcols = Math.min(st.gridN, st.gridN <= 4 ? st.gridN : Math.ceil(Math.sqrt(st.gridN))); }
@@ -1047,7 +1071,7 @@ cv.addEventListener('pointerup', e => {
   down = -1;
 });
 $('sel').addEventListener('click', e => {
-  const id = e.target.id;
+  const id = e.target.closest('button')?.id || '';
   if (e.target.closest('#zoomb')) { openZoom(selected); return; }
   const al = e.target.closest('[data-al]'); if (al) { alignPanels(al.dataset.al); return; }
   if (e.target.closest('#bgr')) { if (bgE) closeBgEdit(false); openBgEdit(selected); return; }
@@ -1056,6 +1080,7 @@ $('sel').addEventListener('click', e => {
   if (id === 'rem') { const gone = st.imgs[selected], i = selected; st.imgs[selected] = null; update(); say('Image removed.'); undoBtn(() => { st.imgs[i] = gone; update(); say('Image restored.'); }); }
   if (id === 'delp') { const i = selected, keep = [st.imgs[i], st.caps[i], st.pbg[i], st.free[i]]; [st.imgs, st.caps, st.pbg, st.free].forEach(a => a.splice(i, 1)); selected = -1; update(); say('Panel deleted.'); undoBtn(() => { [st.imgs, st.caps, st.pbg, st.free].forEach((a, j) => a.splice(i, 0, keep[j])); update(); say('Panel restored.'); }); }
   if (e.target.closest('#gfr')) { st.gfront[selected] = !st.gfront[selected]; if (!st.grid) st.grid = true; update(); say(st.gfront[selected] ? 'Grid drawn over this panel.' : 'Grid behind this panel.'); }
+  if (e.target.closest('#selmore')) { selMore = !selMore; renderSel(); return; }
   if (id === 'desel') { selected = -1; renderSel(); draw(); }
 });
 function readNamed(files) { // [{src, name}]
@@ -1074,7 +1099,7 @@ const usedAt = src => { for (let i = 0; i < st.imgs.length; i++) if (st.imgs[i] 
 function renderTray() {
   const T = $('thumbs'); if (!T) return;
   T.innerHTML = st.lib.map(l => { const i = usedAt(l.src); return `<div class="th" draggable="true" tabindex="0" role="button" data-lib="${l.id}" aria-pressed="${i >= 0}" title="${esc(l.name)}${i >= 0 ? ' · in panel ' + esc(labelText(i) || i + 1) : ' · not in the figure'}"><img src="${l.src}" alt="">${i >= 0 ? `<b class="tag">${esc(labelText(i) || i + 1)}</b>` : ''}<span>${esc(l.name)}</span><button class="x" data-libdel="${l.id}" aria-label="Remove ${esc(l.name)} from the tray">×</button></div>`; }).join('');
-  $('trayhint').textContent = st.lib.length ? `${st.lib.length} image${st.lib.length > 1 ? 's' : ''} · green = in the figure. Click to add or take out; drag onto a panel.` : 'Drop images here to keep them at hand. Click one to add it to the figure or take it out; drag it onto a panel.';
+  $('trayhint').textContent = st.lib.length ? `${st.lib.length} image${st.lib.length > 1 ? 's' : ''} · green = in the figure. Click to add or take out; drag onto a panel.` : 'Drop images here to keep them at hand, or straight onto the figure.';
 }
 $('thumbs').addEventListener('click', e => {
   const del = e.target.closest('[data-libdel]');
@@ -1339,7 +1364,7 @@ async function deliver(name, data, mime) {
   say(`Saved: ${name}.`);
 }
 document.querySelectorAll('.exp').forEach(el => el.addEventListener('click', async e => {
-  const b = e.target.closest('[data-ex]'); if (!b) return;
+  const b = e.target.closest('[data-ex]'); if (!b) return; $('expmenu').hidden = true; $('expbtn').setAttribute('aria-expanded', 'false');
   const n = LAYOUTS[st.layout].a.length;
   if (!st.imgs.slice(0, n).some(Boolean)) { say('Add at least one image before exporting.'); return; }
   const fmt = b.dataset.ex, base = exportName();
@@ -1371,6 +1396,10 @@ document.addEventListener('keydown', e => {
 $('tgrid').addEventListener('click', () => { st.grid = !st.grid; update(); });
 $('trulers').addEventListener('click', () => { st.rulers = !st.rulers; update(); });
 document.querySelectorAll('.fnin').forEach(i => i.addEventListener('input', e => { st.fname = e.target.value; document.querySelectorAll('.fnin').forEach(o => { if (o !== e.target) o.value = st.fname; }); save(); }));
+$('qcbadge').addEventListener('click', () => { const q = $('qc'); q.hidden = !q.hidden; $('qcbadge').setAttribute('aria-expanded', String(!q.hidden)); });
+$('expbtn').addEventListener('click', e => { e.stopPropagation(); const m = $('expmenu'); m.hidden = !m.hidden; $('expbtn').setAttribute('aria-expanded', String(!m.hidden)); });
+document.addEventListener('click', e => { if (!$('expmenu').hidden && !e.target.closest('.expwrap')) { $('expmenu').hidden = true; $('expbtn').setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('expmenu').hidden) { $('expmenu').hidden = true; $('expbtn').setAttribute('aria-expanded', 'false'); $('expbtn').focus(); } });
 $('undo').addEventListener('click', () => travel(-1));
 $('redo').addEventListener('click', () => travel(1));
 $('loupebtn').addEventListener('click', () => { loupeOn = !loupeOn; $('loupebtn').setAttribute('aria-pressed', String(loupeOn)); cv.style.cursor = loupeOn ? 'crosshair' : ''; $('loupenote').textContent = loupeOn ? 'Move over the figure: one exported pixel per screen pixel. Blurry or blocky here means blurry in print.' : ''; if (!loupeOn) $('loupe').style.display = 'none'; });
