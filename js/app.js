@@ -1189,6 +1189,18 @@ function deletePanel(i) {
   normalizeCells(); selected = -1; update();
   say(`Panel deleted${src ? '; its image is in the tray' : ''}.`); undoBtn(() => travel(-1));
 }
+function shrinkPanel(i, side) { // give back one row or column on that side; the freed strip becomes an empty panel
+  toCustom(); const [r, c2, rs, cs] = st.cells[i];
+  if ((side === 'up' || side === 'down') && rs < 2) return; if ((side === 'left' || side === 'right') && cs < 2) return;
+  let keep, free;
+  if (side === 'up') { keep = [r + 1, c2, rs - 1, cs]; free = [r, c2, 1, cs]; }
+  if (side === 'down') { keep = [r, c2, rs - 1, cs]; free = [r + rs - 1, c2, 1, cs]; }
+  if (side === 'left') { keep = [r, c2 + 1, rs, cs - 1]; free = [r, c2, rs, 1]; }
+  if (side === 'right') { keep = [r, c2, rs, cs - 1]; free = [r, c2 + cs - 1, rs, 1]; }
+  st.cells[i] = keep; st.cells.push(free);
+  ARRS().forEach(a => { while (a.length < st.cells.length - 1) a.push(null); a.splice(st.cells.length - 1, 0, null); });
+  const perm = normalizeCells(); selected = perm.indexOf(i); update(); say('Panel made smaller; the freed space is a new empty panel.');
+}
 function splitCell(i) {
   toCustom(); const [r, c2, rs, cs] = st.cells[i]; if (rs === 1 && cs === 1) return;
   st.cells[i] = [r, c2, 1, 1];
@@ -1206,6 +1218,8 @@ function showHover(i) {
   const cx = X(a.x + a.w / 2), cy = Y(a.y + a.h / 2);
   const arrows = { up: [cx, Y(a.y) + 14, '↑'], down: [cx, Y(a.y + a.h) - 44, '↓'], left: [X(a.x) + 16, cy, '←'], right: [X(a.x + a.w) - 16, cy, '→'] };
   let html = `<button class="hb del" style="left:${X(a.x + a.w) - 18}px;top:${Y(a.y) + 18}px" data-hv="del" title="Delete this panel" aria-label="Delete this panel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button><button class="hb plus" style="left:${cx}px;top:${Y(a.y + a.h) + 2}px" data-hv="plus" title="Add a panel below" aria-label="Add a panel below">+</button>`;
+  const [, , RS, CS] = LAYOUTS[st.layout].a[i], inward = { up: '↓', down: '↑', left: '→', right: '←' };
+  Object.entries(arrows).forEach(([d, [x, y]]) => { if ((d === 'up' || d === 'down') ? RS > 1 : CS > 1) { const hz = d === 'up' || d === 'down'; html += `<button class="hb arr shr" style="left:${hz ? x + 38 : x}px;top:${hz ? y : y + 38}px" data-hv="s-${d}" title="Shrink: give back one ${hz ? 'row' : 'column'} on this side" aria-label="Shrink from the ${d}">${inward[d]}</button>`; } });
   Object.entries(arrows).forEach(([d, [x, y, ch]]) => { if (expandTarget(i, d)) html += `<button class="hb arr" style="left:${x}px;top:${y}px" data-hv="${d}" title="Expand ${d === 'up' ? 'upwards' : d === 'down' ? 'downwards' : d === 'left' ? 'to the left' : 'to the right'} into the next cell" aria-label="Expand ${d}">${ch}</button>`; });
   el.innerHTML = html; el.hidden = false;
 }
@@ -1219,7 +1233,7 @@ $('hovui').addEventListener('click', e => {
     const m = $('hovmenu'); m.innerHTML = `<button data-add="one">Below, same width as ${esc(labelText(i) || i + 1)}</button><button data-add="full">Below, full width</button>`;
     m.style.left = b.style.left; m.style.top = (parseFloat(b.style.top) + 34) + 'px'; m.hidden = false; m.dataset.i = i; return;
   }
-  $('hovui').hidden = true; hovI = -1; if (v === 'del') { deletePanel(i); return; } expandPanel(i, v);
+  $('hovui').hidden = true; hovI = -1; if (v === 'del') { deletePanel(i); return; } if (v.startsWith('s-')) { shrinkPanel(i, v.slice(2)); return; } expandPanel(i, v);
 });
 $('hovmenu').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b) return; const i = +$('hovmenu').dataset.i; $('hovmenu').hidden = true; $('hovui').hidden = true; hovI = -1; addBelow(i, b.dataset.add === 'full'); });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#hovmenu') && !e.target.closest('#hovui')) $('hovmenu').hidden = true; });
