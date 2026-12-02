@@ -65,7 +65,7 @@ const DEF = { journal: 'nature', w: 183, h: 120, dpi: 300, layout: 'top', lstyle
   capmode: 'none', capsize: 7, leadB: true, leadI: false, capB: false, capI: false, leadCol: '#000000', capCol: '#000000', capfont: 'arial', lfont: 'arial', labB: true, labI: false, caps: ['Response over time in two groups.', 'Mean outcome by category; bars show ±1 SE.', 'Outcome against predictor with a linear fit.'],
   fnWord: 'Figure', fnCustom: '', fnNum: '1', fnPunct: '.', fnFont: 'arial', fnSize: 7, rulers: false,
   figcap: 'Example figure assembled with PanelPress. (A) Line chart. (B) Bar chart with error bars. (C) Scatter plot with a fitted line.',
-  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
+  shape: 'rect', radius: 3, outm: 2, ipad: 0, pad: 2, bg: '#ffffff', pbg: [], pmode: 'same', pall: null, psel: [], tab: 'layout', ui: 'simple', fname: '', pal: 'none', userpals: [], free: [], gfront: [], orig: [], zoom: [], grid: false, gstep: 5, snap: true, guides: true, ptarget: 'fig', page: 'none', pcols: 2, fplace: null, open: ['journal', 'size'], border: 'none', bscope: 'all', bw: 0.5, bcol: '#000000',
   imgs: [sampleLine(), sampleBars(), sampleScatter()] };
 let st = { ...DEF };
 const FNWORDS = ['Figure', 'Fig.', 'Table', 'Graph', 'Supplementary Figure', 'Extended Data Fig.'];
@@ -469,8 +469,12 @@ function applyTabs() {
   document.querySelectorAll('[data-tabbtn]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tabbtn === st.tab)));
   segBtns('uimode', [['simple', 'Simple'], ['advanced', 'All options']], st.ui, 'uimode');
 }
+const autoName = () => `figure_${String(st.w).replace('.', '_')}x${String(st.h).replace('.', '_')}mm_${st.dpi}dpi`;
+const cleanName = t => String(t || '').trim().replace(/\.(png|pdf|tiff?|pptx|zip|json)$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').slice(0, 120);
+const exportName = () => cleanName(st.fname) || autoName();
 function renderControls() {
   applyTabs();
+  document.querySelectorAll('.fnin').forEach(i => { i.placeholder = autoName(); if (document.activeElement !== i) i.value = st.fname || ''; });
   const J = JOURNALS[st.journal], n = LAYOUTS[st.layout].a.length;
   $('journal').innerHTML = Object.entries(JOURNALS).map(([id, j]) => `<option value="${id}"${id === st.journal ? ' selected' : ''}>${j.name}${j.widths.length ? ` (${j.widths.map(w => w[1]).join(' / ')} mm${j.maxH ? ` · max height ${j.maxH}` : ''})` : ''}</option>`).join('');
   $('widths').style.display = J.widths.length ? '' : 'none';
@@ -1241,7 +1245,7 @@ document.querySelectorAll('.exp').forEach(el => el.addEventListener('click', asy
   const b = e.target.closest('[data-ex]'); if (!b) return;
   const n = LAYOUTS[st.layout].a.length;
   if (!st.imgs.slice(0, n).some(Boolean)) { say('Add at least one image before exporting.'); return; }
-  const fmt = b.dataset.ex, base = `figure_${String(st.w).replace('.', '_')}x${String(st.h).replace('.', '_')}mm_${st.dpi}dpi`;
+  const fmt = b.dataset.ex, base = exportName();
   say('Rendering at full size…'); b.disabled = true;
   try {
     await new Promise(r => setTimeout(r, 30));
@@ -1269,6 +1273,7 @@ document.addEventListener('keydown', e => {
 });
 $('tgrid').addEventListener('click', () => { st.grid = !st.grid; update(); });
 $('trulers').addEventListener('click', () => { st.rulers = !st.rulers; update(); });
+document.querySelectorAll('.fnin').forEach(i => i.addEventListener('input', e => { st.fname = e.target.value; document.querySelectorAll('.fnin').forEach(o => { if (o !== e.target) o.value = st.fname; }); save(); }));
 $('undo').addEventListener('click', () => travel(-1));
 $('redo').addEventListener('click', () => travel(1));
 $('loupebtn').addEventListener('click', () => { loupeOn = !loupeOn; $('loupebtn').setAttribute('aria-pressed', String(loupeOn)); cv.style.cursor = loupeOn ? 'crosshair' : ''; $('loupenote').textContent = loupeOn ? 'Move over the figure: one exported pixel per screen pixel. Blurry or blocky here means blurry in print.' : ''; if (!loupeOn) $('loupe').style.display = 'none'; });

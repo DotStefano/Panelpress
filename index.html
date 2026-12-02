@@ -61,6 +61,7 @@
           <li><b>PowerPoint</b> · one editable slide: every panel, label and caption is its own object.</li>
           <li><b>LaTeX</b> · zip with a TikZ figure, a Beamer slide and the panel images; compiles with pdflatex.</li>
         </ul>
+        <label class="fname"><span class="unit">File name</span><input type="text" class="fnin" maxlength="120" spellcheck="false" aria-label="File name for exports"></label>
         <div class="exp exp2">
           <button class="btn main" data-ex="png">PNG</button><button class="btn" data-ex="pdf">PDF</button><button class="btn" data-ex="tif">TIFF</button><button class="btn" data-ex="pptx">PowerPoint</button><button class="btn" data-ex="latex">LaTeX</button>
         </div>
@@ -131,7 +132,7 @@
     <section class="card proof" aria-label="Figure">
       <div class="ph"><span class="size" id="size"></span><span class="px" id="pxs"></span><select id="page" aria-label="Preview the figure on a page" style="width:auto;min-width:200px;margin-left:auto"></select></div>
       <div class="row" id="pv"><div class="seg" id="pcols" style="flex:0 0 auto"></div><div class="seg" id="fplace" style="flex:0 0 auto"></div><p class="hint" id="pagenote" style="flex:1 1 220px"></p><button class="btn" id="fitcol" hidden>Fit width to one column</button></div>
-      <div class="row viewbar"><button class="btn tg" id="tgrid" aria-pressed="false" title="Show a grid on screen (not exported)">▦ Grid</button><button class="btn tg" id="trulers" aria-pressed="false" title="Show rulers in mm on screen (not exported)">📏 Rulers</button></div>
+      <div class="row viewbar"><button class="btn tg" id="tgrid" aria-pressed="false" title="Show a grid on screen (not exported)">▦ Grid</button><button class="btn tg" id="trulers" aria-pressed="false" title="Show rulers in mm on screen (not exported)">📏 Rulers</button><span style="flex:1"></span><button class="btn" id="addimg">Add images</button><button class="btn" id="clear">Clear panels</button></div>
       <div class="stage" id="stage"><div class="rw" id="rw"><span class="rc"></span><canvas id="rtop" aria-hidden="true"></canvas><canvas id="rleft" aria-hidden="true"></canvas><canvas id="cv" aria-label="Figure preview"></canvas></div></div>
       <div class="sel" id="sel"></div>
       <div class="bgedit" id="bgedit" hidden></div>
@@ -141,14 +142,16 @@
         <div class="row"><span class="unit">View as</span><div class="seg" id="vision" style="flex:1 1 auto"></div></div>
         <div class="row"><button class="btn" id="loupebtn" aria-pressed="false">Loupe: inspect at print resolution</button><span class="hint" id="loupenote" style="flex:1 1 200px"></span></div>
       </details>
+      <div class="exphead">
+        <h3>Export</h3>
+        <label class="fname"><span class="unit">File name</span><input type="text" class="fnin" maxlength="120" spellcheck="false" aria-label="File name for exports"><span class="unit ext">.png / .pdf …</span></label>
+      </div>
       <div class="exp">
-        <button class="btn main" data-ex="png">Export PNG</button>
+        <button class="btn main" data-ex="png">PNG</button>
         <button class="btn" data-ex="pdf">PDF</button>
         <button class="btn" data-ex="tif">TIFF</button>
         <button class="btn" data-ex="pptx" title="Editable slide: each panel, label and caption as its own object">PowerPoint</button>
         <button class="btn" data-ex="latex" title="Zip with a TikZ figure, a Beamer slide and the panel images">LaTeX</button>
-        <button class="btn" id="addimg">Add images</button>
-        <button class="btn" id="clear">Clear panels</button>
       </div>
       <p id="msg" role="status"></p>
     </section>

@@ -162,3 +162,8 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .btn.ab .ico{margin:0}
 .foot{max-width:1280px;margin:14px auto 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;font-size:13px;color:var(--soft)}
 .foot a{color:var(--acc)}
+.exphead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;border-top:1px solid var(--line);padding-top:12px}
+.exphead h3{margin:0;font:600 17px "Source Sans 3",sans-serif}
+.fname{display:flex;align-items:center;gap:8px;flex:1 1 280px}
+.fname input{flex:1 1 160px;font:15px ui-monospace,Menlo,monospace}
+.fname .ext{white-space:nowrap}
